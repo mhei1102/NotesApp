@@ -1,0 +1,42 @@
+.overview { z-index: 30; }
+.ov-grid {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-items: end;
+  align-content: start;
+  gap: 24px 20px;
+  padding: 12px calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 40px) calc(env(safe-area-inset-left, 0px) + 24px);
+}
+.ov-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; transition: opacity 120ms ease; }
+.ov-thumb {
+  position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 4px;
+  background: #fff; cursor: pointer; overflow: hidden; touch-action: manipulation;
+  box-shadow: 0 4px 12px rgba(40, 30, 20, 0.12), 0 1px 2px rgba(40, 30, 20, 0.1);
+}
+.ov-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ov-tile.current .ov-thumb { box-shadow: 0 0 0 2px var(--ink), 0 4px 12px rgba(40, 30, 20, 0.12); }
+.ov-tile.selected .ov-thumb { box-shadow: 0 0 0 3px #1f5fbf, 0 4px 12px rgba(40, 30, 20, 0.12); }
+.ov-tile.dragging { opacity: 0.3; }
+.ov-tile.target .ov-thumb { box-shadow: 0 0 0 3px #1f5fbf; transform: scale(0.96); }
+.ov-num { font-size: 12px; color: rgba(29, 29, 31, 0.5); font-variant-numeric: tabular-nums; }
+.ov-add {
+  display: grid; place-items: center; background: transparent; box-shadow: none;
+  border: 1.5px dashed rgba(29, 29, 31, 0.2); color: rgba(29, 29, 31, 0.45);
+}
+.ribbon { position: absolute; top: -2px; right: 8px; color: #c8553d; }
+.ribbon svg { width: 22px; height: 22px; }
+.check {
+  position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center;
+  width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 0 0 1.5px rgba(29, 29, 31, 0.3); color: #1f5fbf;
+}
+.check svg { width: 18px; height: 18px; }
+.ov-ghost {
+  position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none;
+  border-radius: 4px; background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 16px 40px rgba(40, 30, 20, 0.25), 0 0 0 2px #1f5fbf;
+}
+@media (prefers-reduced-motion: reduce) { .ov-tile { transition: none; } }
