@@ -4,6 +4,7 @@ import type { Repo } from '../../store';
 import { Sheet } from '../common/Overlay';
 import { NotebookIcon } from '../icons';
 import { S } from '../strings';
+import { isSealed } from '../lockSession';
 
 /** Pick another notebook to copy the selected pages into. */
 export function CopyPagesSheet({ repo, exclude, onPick, onClose }: {
@@ -11,7 +12,7 @@ export function CopyPagesSheet({ repo, exclude, onPick, onClose }: {
 }) {
   const [list, setList] = useState<Notebook[] | null>(null);
   useEffect(() => {
-    void repo.notebooks().then((ns) => setList(ns.filter((n) => n.id !== exclude && n.trashedAt === undefined)
+    void repo.notebooks().then((ns) => setList(ns.filter((n) => n.id !== exclude && n.trashedAt === undefined && !isSealed(n))
       .sort((a, b) => b.updatedAt - a.updatedAt)));
   }, [repo, exclude]);
   return (

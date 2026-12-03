@@ -73,8 +73,11 @@
   touch-action: none;
   cursor: ew-resize;
 }
-.side-handle.left { left: 0; }
-.side-handle.right { left: 100%; }
+/* The 44 px targets sit outside the box (the bar stays on the edge) so they never cover a checkbox or the first letters. */
+.side-handle.left { left: 0; transform: translate(-100%, -50%); }
+.side-handle.right { left: 100%; transform: translate(0, -50%); }
+.side-handle.left::after { left: 100%; }
+.side-handle.right::after { left: 0; }
 .side-handle::after {
   content: '';
   position: absolute;
@@ -236,3 +239,20 @@
   .dock.row2, .dock.row2[data-show='true'] { transition: none; }
   .crop-layer, .toast { animation: none; }
 }
+
+/* Batch 10a: tray, chips, kind grid, small text button. */
+.more-dots { width: 18px; height: 18px; border-radius: 5px; background:
+  radial-gradient(circle, currentColor 1.6px, transparent 2px) 0 0 / 9px 9px; opacity: 0.8; }
+.tray { display: flex; flex-direction: column; gap: 8px; padding: 4px; max-width: min(360px, calc(100vw - 40px)); }
+.tray-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.tray-row:empty { display: none; }
+.tray[data-edit='true'] .tray-row:first-child { padding-bottom: 8px; border-bottom: 1px solid rgba(29, 29, 31, 0.1); }
+.tray-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tray-ctls { display: flex; gap: 2px; }
+.tray-ctl { width: 22px; height: 22px; border: 0; border-radius: 6px; background: rgba(29, 29, 31, 0.07); font: inherit; font-size: 14px; line-height: 1; color: inherit; }
+.tray-ctl:disabled { opacity: 0.3; }
+.chips { gap: 4px; }
+.chip { height: 32px; padding: 0 10px; border: 1px solid rgba(29, 29, 31, 0.15); border-radius: 16px; background: transparent; font: inherit; font-size: 13px; color: inherit; }
+.chip[aria-pressed='true'] { background: rgba(31, 95, 191, 0.12); border-color: rgba(31, 95, 191, 0.5); color: #1f5fbf; }
+.kind-grid { display: grid; grid-template-columns: repeat(5, 44px); gap: 2px; }
+.text-btn { align-self: flex-start; min-height: 36px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 14px; color: #1f5fbf; }

@@ -41,12 +41,12 @@ export function TrashView({ repo }: { repo: Repo }) {
       </header>
       <main className="grid">
         {items.folders.map((f) => (
-          <FolderCard key={f.id} folder={f} date={f.trashedAt}
-            onOpen={() => undefined} onMenu={(rect) => setMenu({ e: { kind: 'folder', f }, rect })} />
+          <FolderCard key={f.id} folder={f}
+            ui={{ onTap: () => undefined, onMenu: (rect) => setMenu({ e: { kind: 'folder', f }, rect }) }} />
         ))}
         {items.notebooks.map((n) => (
           <NotebookCard key={n.id} nb={n} repo={repo} version={version}
-            onOpen={() => undefined} onMenu={(rect) => setMenu({ e: { kind: 'notebook', n }, rect })} />
+            ui={{ onTap: () => undefined, onMenu: (rect) => setMenu({ e: { kind: 'notebook', n }, rect }) }} />
         ))}
       </main>
       {menu && e && (

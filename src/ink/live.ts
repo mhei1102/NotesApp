@@ -1,6 +1,7 @@
 import { boxesOverlap, type Box } from './geometry';
 import { drawDot, drawSegments, drawTail, nextWidth, quantWidth, segmentBox, setInkStyle } from './pen';
-import { sampleWidth } from './width';
+import { isTuned, tunedWidth } from './tuned';
+import { sampleWidth, type PenStyle } from './width';
 import type { Stroke } from './types';
 
 export function clearCanvas(ctx: CanvasRenderingContext2D): void {
@@ -17,13 +18,17 @@ export function clearCanvas(ctx: CanvasRenderingContext2D): void {
  * clipped to that box. Highlighter is drawn opaque here; the canvas element carries the alpha.
  */
 export class LiveStroke {
-  private widths: number[] = [];
+  protected widths: number[] = [];
   /** Box per drawn piece: index 0 is the start dot, index k+1 is segment k. */
   private boxes: Box[] = [];
   private tailBox: Box | null = null;
+  /** Pencil or non-default pen settings: widths come from tuned.ts (read once, here). */
+  private readonly tuned: boolean;
 
   /** `color`: display colour (may differ from the stored one on dark paper). */
-  constructor(private ctx: CanvasRenderingContext2D, readonly stroke: Stroke, private color = stroke.color) {}
+  constructor(protected ctx: CanvasRenderingContext2D, readonly stroke: Stroke, protected color = stroke.color) {
+    this.tuned = isTuned(stroke);
+  }
 
   get count(): number {
     return this.stroke.pts.length / 3;
@@ -53,7 +58,8 @@ export class LiveStroke {
     ctx.restore();
   }
 
-  private push(x: number, y: number, pressure: number): void {
+  /** False for a duplicate sample (not stored). */
+  protected push(x: number, y: number, pressure: number): boolean {
     const s = this.stroke;
     const p = s.pts;
     const n = this.count;
@@ -62,14 +68,15 @@ export class LiveStroke {
       const dx = x - p[p.length - 3];
       const dy = y - p[p.length - 2];
       d2 = dx * dx + dy * dy;
-      if (d2 < 0.0004) return; // duplicate sample
+      if (d2 < 0.0004) return false; // duplicate sample
     }
     p.push(x, y, pressure);
     const prev = this.widths[this.widths.length - 1];
     const style = s.style;
     this.widths.push(s.tool === 'highlighter' ? s.size
+      : this.tuned ? tunedWidth(s, prev, pressure, Math.sqrt(d2), n)
       : !style || style === 'fountain' ? nextWidth(prev, s.size, pressure)
-        : sampleWidth(style, s.size, prev, pressure, Math.sqrt(d2), n));
+        : sampleWidth(style as PenStyle, s.size, prev, pressure, Math.sqrt(d2), n));
     if (n === 0) {
       const w = quantWidth(this.widths[0], s.size);
       this.boxes.push({ x0: x - w, y0: y - w, x1: x + w, y1: y + w });
@@ -78,9 +85,10 @@ export class LiveStroke {
       this.boxes.push(segmentBox(p, k, quantWidth(this.widths[k], s.size)));
     }
     this.drawPiece(this.boxes.length - 1);
+    return true;
   }
 
-  private drawPiece(i: number): void {
+  protected drawPiece(i: number): void {
     const s = this.stroke;
     if (i === 0) drawDot(this.ctx, s.pts[0], s.pts[1], quantWidth(this.widths[0], s.size));
     else drawSegments(this.ctx, s.pts, this.widths, s.size, i - 1, i);
@@ -110,7 +118,7 @@ export class LiveStroke {
     ctx.restore();
   }
 
-  private drawTailNow(predicted: number[]): void {
+  protected drawTailNow(predicted: number[]): void {
     const s = this.stroke;
     if (this.count === 0) return;
     const w = quantWidth(this.widths[this.widths.length - 1], s.size);

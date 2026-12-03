@@ -237,3 +237,6 @@
 .gn-summary div { flex: 1; padding: 12px 8px; border: 1px solid var(--hairline); border-radius: 12px; text-align: center; }
 .gn-summary dt { font-size: 13px; color: rgba(29, 29, 31, 0.6); }
 .gn-summary dd { margin: 2px 0 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+.board-badge { position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.88); color: var(--ink); box-shadow: 0 1px 3px rgba(40, 30, 20, 0.18); }
+.board-badge svg { width: 16px; height: 16px; }

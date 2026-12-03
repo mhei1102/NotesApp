@@ -1,0 +1,241 @@
+/* Batch 10b: ruler, pencil hover, zoom window, gesture glyph, preferences, toolbar position, hand, full screen. */
+
+/* Ruler: translucent straightedge; ticks drawn on its canvas in `color`. */
+.ruler {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 72px; /* ruler.ts: RULER_W */
+  transform-origin: 50% 50%;
+  z-index: 4;
+  color: rgba(29, 29, 31, 0.72);
+  background: rgba(250, 248, 242, 0.62);
+  border-top: 1px solid rgba(29, 29, 31, 0.28);
+  border-bottom: 1px solid rgba(29, 29, 31, 0.28);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 2px 10px rgba(40, 30, 20, 0.08);
+  touch-action: none;
+  cursor: grab;
+}
+.ruler-ticks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ruler-angle, .ruler-unit, .ruler-input {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 30px;
+  border: 1px solid rgba(29, 29, 31, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d1d1f;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.ruler-angle { min-width: 64px; padding: 0 10px; transform: translate(-50%, 2px); }
+.ruler-input { width: 72px; padding: 0 8px; text-align: center; font-size: 16px; transform: translate(-50%, 2px); outline: none; user-select: text; -webkit-user-select: text; }
+.ruler-unit { min-width: 40px; padding: 0 8px; transform: translate(44px, 2px); color: rgba(29, 29, 31, 0.7); }
+
+/* Pencil hover: outline of the nib / eraser. */
+.hover-nib {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  border: 1px solid rgba(29, 29, 31, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Zoom window: strip along the bottom, frame on the page, bar above the strip. */
+:root { --zoomwin-h: 30%; }
+.zoomwin {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--zoomwin-h);
+  min-height: 160px;
+  z-index: 6;
+  background: var(--desk);
+  border-top: 1px solid var(--hairline);
+  box-shadow: 0 -6px 24px rgba(40, 30, 20, 0.12);
+  touch-action: none;
+  overflow: hidden;
+}
+.zoom-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 20%;
+  background: rgba(31, 95, 191, 0.06);
+  border-left: 1px dashed rgba(31, 95, 191, 0.3);
+  pointer-events: none;
+}
+[data-hand='left'] .zoom-zone { border-left: 0; border-right: 1px dashed rgba(31, 95, 191, 0.3); }
+.zoom-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 22px;
+  margin-left: -11px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.zoom-guide::after { content: ''; position: absolute; top: 0; bottom: 0; left: 10px; border-left: 2px solid rgba(31, 95, 191, 0.7); }
+.zoom-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  border: 2px solid rgba(31, 95, 191, 0.75);
+  border-radius: 4px;
+  background: rgba(31, 95, 191, 0.05);
+  pointer-events: none;
+}
+.zoom-grip {
+  position: absolute;
+  right: -14px;
+  bottom: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(31, 95, 191, 0.9);
+  border: 2px solid #fff;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+}
+.zoom-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--zoomwin-px, 30vh) + 10px);
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--glass, rgba(255, 255, 255, 0.85));
+  border: 1px solid var(--hairline);
+  box-shadow: 0 4px 16px var(--shadow, rgba(40, 30, 20, 0.12));
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  /* Phones: scroll sideways instead of running off screen. */
+  max-width: calc(100vw - 16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.zoom-bar > * { flex-shrink: 0; }
+.zoom-bar .btn svg { width: 22px; height: 22px; }
+.zoom-bar .btn:disabled { opacity: 0.35; }
+.zoom-mag { min-width: 42px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted, rgba(29, 29, 31, 0.6)); }
+/* Strip open: corner buttons and a bottom dock sit above it. */
+body.has-zoomwin .nb-corner { bottom: calc(max(30vh, 160px) + 64px); }
+body.has-zoomwin .zoom-bar { bottom: calc(max(30vh, 160px) + 10px); }
+
+/* Finger tap undo / redo: brief glyph, no words. */
+.gesture-glyph {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: var(--pop, rgba(255, 255, 255, 0.96));
+  color: var(--ink);
+  box-shadow: 0 6px 20px var(--shadow, rgba(40, 30, 20, 0.14));
+  pointer-events: none;
+  animation: glyph 650ms ease forwards;
+}
+.gesture-glyph svg { width: 26px; height: 26px; }
+@keyframes glyph {
+  0% { opacity: 0; transform: scale(0.85); }
+  20% { opacity: 1; transform: scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Selection screenshot: share on the next tap when Safari lost the first one. */
+.share-tap { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); transform: translateX(-50%); z-index: 12; }
+
+/* Arrowhead rows: line glyph before the choice. */
+.head-row { display: flex; align-items: center; gap: 8px; }
+.head-row > svg { flex: none; color: var(--muted, rgba(29, 29, 31, 0.6)); }
+.head-row > .segmented { flex: 1; }
+
+/* Preferences sheet. */
+.prefs { display: flex; flex-direction: column; gap: 2px; }
+.pref-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 8px; }
+.pref-row > .segmented { flex: none; }
+.pref-head { margin: 14px 8px 4px; font-size: 13px; font-weight: 600; color: var(--muted, rgba(29, 29, 31, 0.6)); }
+.prefs .set-row { justify-content: space-between; }
+.prefs-sheet { max-height: min(80vh, 720px); overflow-y: auto; }
+.shortcut-list { margin: 0; padding: 0 8px; }
+.shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; border-bottom: 1px solid var(--hairline); }
+.shortcut-row dt { font-size: 14px; }
+.shortcut-row dd { margin: 0; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.shortcut-row kbd {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--field, #fff);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Toolbar at the bottom: both dock rows move down; corners go to the top. Popovers flip on their own. */
+[data-dock='bottom'] .dock.row1 { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+[data-dock='bottom'] .dock.row2 { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px); }
+[data-dock='bottom'] body.has-zoomwin .dock.row1 { bottom: calc(max(30vh, 160px) + 64px); }
+[data-dock='bottom'] body.has-zoomwin .dock.row2 { bottom: calc(max(30vh, 160px) + 124px); }
+[data-dock='bottom'] body.has-zoomwin .zoom-bar { bottom: calc(max(30vh, 160px) + 10px); }
+@media (max-width: 1099px) {
+  [data-dock='bottom'] .nb-corner, [data-dock='bottom'] body.has-zoomwin .nb-corner {
+    top: calc(env(safe-area-inset-top, 0px) + var(--tabs-h, 0px) + 10px);
+    bottom: auto;
+  }
+}
+
+/* Left-handed: corner controls swap sides. */
+[data-hand='left'] .nb-corner.left { left: auto; right: calc(env(safe-area-inset-right, 0px) + 14px); }
+[data-hand='left'] .nb-corner.right { right: auto; left: calc(env(safe-area-inset-left, 0px) + 12px); flex-direction: row-reverse; }
+
+/* Full screen without the Fullscreen API: no tab strip, the dock folds into a handle. */
+html[data-full='1'] .nb-screen { --tabs-h: 0px; }
+html[data-full='1'] .tabstrip,
+html[data-full='1'] .dock,
+html[data-full='1'] .nb-corner { display: none; }
+.full-handle {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  transform: translateX(-50%);
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glass, rgba(255, 255, 255, 0.85));
+  color: var(--muted, rgba(29, 29, 31, 0.6));
+  box-shadow: 0 2px 10px var(--shadow, rgba(40, 30, 20, 0.12));
+  cursor: pointer;
+}
+[data-dock='bottom'] .full-handle { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gesture-glyph { animation-duration: 1ms; animation-delay: 500ms; }
+}
+.pref-row .segmented button { white-space: nowrap; }

@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Engine, SelectionAction, SelectionInfo } from '../../ink';
 import { Popover } from '../common/Overlay';
-import { CopyIcon, TrashIcon } from '../icons';
+import { CopyIcon, ShareIcon, TrashIcon } from '../icons';
+import { shareFile } from '../share';
 import { COLOR_NAMES, COLORS } from '../palette';
 import { S } from '../strings';
 import { CropIcon, CutIcon, DuplicateIcon, FillIcon, FrontIcon, ToBackIcon } from '../toolIcons';
+import { ArrangeIcon, LockIcon, RatioIcon, ScreenshotIcon } from '../editIcons';
+import { ArrangePopover, shareScreenshot } from './SelectionExtras';
+import { ElementsIcon, LinkIcon } from '../b11Icons';
 
 /** Space the rotate knob takes above the frame. */
 const ABOVE_FRAME = 56;
@@ -20,11 +24,19 @@ function B({ label, onClick, children }: { label: string; onClick(): void; child
  * Floating action bar above the selection. React re-renders only when the bar appears/disappears
  * or its buttons change; position updates (pan, zoom) are written straight to the element.
  */
-export function SelectionBar({ engine, hidden, onCrop }: { engine: Engine; hidden: boolean; onCrop(id: string): void }) {
+interface Shown {
+  fillable: boolean; filled: boolean; image: string | null; onlyImages: boolean; locked: boolean; keepRatio: boolean; count: number;
+}
+
+export function SelectionBar({ engine, hidden, onCrop, onNotice, onLink, onAddElement }: {
+  engine: Engine; hidden: boolean; onCrop(id: string): void; onNotice(s: string): void; onLink?(): void; onAddElement?(): void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const info = useRef<SelectionInfo | null>(null);
-  const [shown, setShown] = useState<{ fillable: boolean; filled: boolean; image: string | null; onlyImages: boolean } | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   const [colors, setColors] = useState<DOMRect | null>(null);
+  const [arrange, setArrange] = useState<DOMRect | null>(null);
+  const [tapFile, setTapFile] = useState<File | null>(null);
 
   const place = () => {
     const el = ref.current, i = info.current;
@@ -39,15 +51,28 @@ export function SelectionBar({ engine, hidden, onCrop }: { engine: Engine; hidde
 
   useEffect(() => engine.subscribeSelection((i) => {
     info.current = i;
-    const next = i && !i.dragging ? { fillable: i.fillable, filled: i.filled, image: i.image, onlyImages: i.onlyImages } : null;
-    setShown((prev) => (prev?.fillable === next?.fillable && prev?.filled === next?.filled && prev?.image === next?.image && prev?.onlyImages === next?.onlyImages ? prev : next));
-    if (!next) setColors(null);
+    const next: Shown | null = i && !i.dragging
+      ? { fillable: i.fillable, filled: i.filled, image: i.image, onlyImages: i.onlyImages, locked: i.locked, keepRatio: i.keepRatio, count: i.count }
+      : null;
+    setShown((prev) => (prev && next && (Object.keys(next) as (keyof Shown)[]).every((k) => prev[k] === next[k]) ? prev : next));
+    if (!next) { setColors(null); setArrange(null); }
     place();
   }), [engine]);
   useLayoutEffect(place, [shown, hidden]);
 
-  if (!shown || hidden) return null;
+  const tap = tapFile && (
+    <button type="button" className="btn float-btn share-tap" aria-label={S.tapToShare}
+      onClick={() => { void shareFile(tapFile); setTapFile(null); }}><ShareIcon /></button>
+  );
+  if (!shown || hidden) return tap;
   const act = (a: SelectionAction) => () => engine.selectionAction(a);
+  if (shown.locked) {
+    return (
+      <div ref={ref} className="sel-bar" role="toolbar" aria-label={S.selection}>
+        <B label={S.unlockItems} onClick={act('unlock')}><LockIcon open /></B>
+      </div>
+    );
+  }
   return (
     <>
       <div ref={ref} className="sel-bar" role="toolbar" aria-label={S.selection}>
@@ -61,7 +86,18 @@ export function SelectionBar({ engine, hidden, onCrop }: { engine: Engine; hidde
         {shown.image && <B label={S.crop} onClick={() => onCrop(shown.image!)}><CropIcon /></B>}
         <B label={S.toFront} onClick={act('front')}><FrontIcon /></B>
         <B label={S.toBack} onClick={act('back')}><ToBackIcon /></B>
+        <span className="divider" />
+        <B label={S.arrange} onClick={() => setArrange(ref.current!.getBoundingClientRect())}><ArrangeIcon /></B>
+        <button type="button" className="btn" aria-label={S.keepRatio} aria-pressed={shown.keepRatio}
+          onClick={() => engine.setKeepRatio(!shown.keepRatio)}><RatioIcon on={shown.keepRatio} /></button>
+        <B label={S.screenshot} onClick={() => void shareScreenshot(engine, onNotice, setTapFile)}><ScreenshotIcon /></B>
+        <B label={S.lockItems} onClick={act('lock')}><LockIcon /></B>
+        <span className="divider" />
+        {onLink && <B label={S.link} onClick={onLink}><LinkIcon /></B>}
+        {onAddElement && <B label={S.addAsElement} onClick={onAddElement}><ElementsIcon /></B>}
       </div>
+      {tap}
+      {arrange && <ArrangePopover anchor={arrange} count={shown.count} onClose={() => setArrange(null)} onAction={(a) => engine.selectionAction(a)} />}
       {colors && (
         <Popover anchor={colors} onClose={() => setColors(null)} label={S.color}>
           <div className="tool-options">

@@ -6,10 +6,15 @@ The interface is currently in Cantonese (Traditional Chinese).
 
 ## Features
 
-- Pens, highlighter, eraser, shapes, lasso, text boxes, images, tape and laser pointer
-- Notebooks, folders, covers, bookmarks, tabs and trash
+- Pens, pencil, highlighter, eraser, shapes and connectors, lasso, laser pointer and tape
+- Ruler, zoom window for writing, pen gestures (scribble to erase, circle to select)
+- Text boxes with lists and checkboxes, sticky notes, tables, images, stickers and links
+- Notebooks, folders, covers, bookmarks, tabs, trash and an in-app password gate (not encryption)
 - Paper templates and page sizes, plus custom templates from a PDF page or image
-- PDF import, annotation and export
+- PDF import, annotation, text selection and export; image and print export
+- Audio recording with note playback, flashcard study with spaced repetition, timer
+- Scroll modes, presentation mode, split view and a whiteboard document type
+- Dark mode, left-handed mode and keyboard shortcuts
 - Search across titles, typed text and PDF text (not handwriting)
 - Backup to a file and restore
 - Works offline once loaded from a production build over HTTPS or localhost
@@ -35,7 +40,10 @@ npm run build
 - `src/pdf/` PDF import, rendering and export
 - `src/search/` text search
 - `src/model/` data types and paper definitions
+- `src/elements/` built-in stickers
+- `src/rec/` audio recording, `src/study/` flashcards, `src/timer/` timer
 - `tools/` Vite plugins and icon script
+- `scripts/` dark-theme stylesheet generator
 
 Built with help from Claude Code.
 

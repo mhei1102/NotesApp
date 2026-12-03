@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { textBox, type Engine, type Mark } from '../../ink';
+import { itemBox as textBox, type Engine, type Mark } from '../../ink';
 import type { Notebook } from '../../model/types';
 import { hitRectsOnPage, notebookDocs, search, type Hit } from '../../search';
 import type { Rect } from '../../search/pdfrects';

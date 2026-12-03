@@ -63,7 +63,10 @@ export const imageBitmaps = new ImageBitmaps();
 /** Wait until every image on the list is decoded (or failed). */
 export async function preloadImages(items: readonly { type: string }[]): Promise<void> {
   const ids = new Set<string>();
-  for (const it of items) if (it.type === 'image') ids.add((it as ImageItem).assetId);
+  for (const it of items) {
+    if (it.type === 'image') ids.add((it as ImageItem).assetId);
+    else if (it.type === 'tape') { const im = (it as { image?: string }).image; if (im) ids.add(im); }
+  }
   await Promise.all([...ids].map((id) => imageBitmaps.load(id)));
 }
 

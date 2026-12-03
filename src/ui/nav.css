@@ -76,7 +76,7 @@
 /* Find bar (bottom centre, so it never covers hits near the top of a page). */
 .find-bar {
   position: fixed; z-index: 12; left: 50%; transform: translateX(-50%);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  bottom: var(--stack-bot);
   display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 14px; max-width: calc(100vw - 16px);
   border-radius: 999px; background: rgba(255, 255, 255, 0.94); border: 1px solid var(--hairline);
   box-shadow: 0 6px 24px rgba(40, 30, 20, 0.12);
@@ -124,3 +124,16 @@
 
 /* Read-only: no adding pages. */
 .surface.locked .add-strip { display: none; }
+/* Bottom-centre stack (find bar, then recorder / player, then back chip): its base clears the bottom
+   corners (narrow screens), a bottom dock and the zoom strip; each open bar lifts the ones above it. */
+:root { --stack-bot: calc(env(safe-area-inset-bottom, 0px) + 16px); --stack-find: 0px; --stack-rec: 0px; }
+@media (max-width: 1099px) { :root { --stack-bot: calc(env(safe-area-inset-bottom, 0px) + 76px); } }
+:root[data-dock='bottom'] { --stack-bot: calc(env(safe-area-inset-bottom, 0px) + 132px); }
+body.has-zoomwin { --stack-bot: calc(max(30vh, 160px) + 66px); }
+@media (max-width: 1099px) { body.has-zoomwin { --stack-bot: calc(max(30vh, 160px) + 122px); } }
+[data-dock='bottom'] body.has-zoomwin { --stack-bot: calc(max(30vh, 160px) + 184px); }
+body:has(.find-bar) { --stack-find: 58px; }
+body:has(.rec-pill) { --stack-rec: 62px; }
+body:has(.player-bar) { --stack-rec: 82px; }
+/* Narrow whiteboard: the centre stack clears the mini-map too. */
+@media (max-width: 1099px) { :root:root body:has(.mini-map) { --stack-bot: calc(var(--map-bot) + 128px); } }

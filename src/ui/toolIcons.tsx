@@ -23,6 +23,14 @@ const SHAPE_PATHS: Record<ShapeKind, ReactNode> = {
   rect: <rect x="4" y="6" width="16" height="12" rx="1" />,
   ellipse: <ellipse cx="12" cy="12" rx="8.5" ry="6" />,
   triangle: <path d="M12 4.5l8.5 15h-17z" />,
+  roundRect: <rect x="4" y="6" width="16" height="12" rx="4" />,
+  diamond: <path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z" />,
+  pentagon: <path d="M12 3.8l8 5.8-3 9.6H7l-3-9.6z" />,
+  hexagon: <path d="M3.5 12l4.2-7.5h8.6l4.2 7.5-4.2 7.5H7.7z" />,
+  star: <path d="M12 3.5l2.5 5.6 6 .6-4.6 4 1.4 6-5.3-3.2-5.3 3.2 1.4-6-4.6-4 6-.6z" />,
+  rightTriangle: <path d="M5 4.5v15h14z" />,
+  elbow: <><path d="M4.5 18.5h7.5v-13h7.5" /><circle cx="4.5" cy="18.5" r="1.3" /><circle cx="19.5" cy="5.5" r="1.3" /></>,
+  curve: <><path d="M4.5 18.5C12 18.5 12 5.5 19.5 5.5" /><circle cx="4.5" cy="18.5" r="1.3" /><circle cx="19.5" cy="5.5" r="1.3" /></>,
 };
 export const ShapeIcon = ({ kind }: { kind: ShapeKind }) => <Icon>{SHAPE_PATHS[kind]}</Icon>;
 
@@ -57,7 +65,7 @@ export const FrontIcon = () => (
 export const ToBackIcon = () => (
   <Icon>
     <rect x="9.5" y="4.5" width="10" height="10" rx="1.5" fill="currentColor" fillOpacity="0.25" />
-    <rect x="3.5" y="9.5" width="10" height="10" rx="1.5" fill="#fff" />
+    <rect x="3.5" y="9.5" width="10" height="10" rx="1.5" fill="var(--icon-fill, #fff)" />
   </Icon>
 );
 

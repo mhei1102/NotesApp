@@ -5,8 +5,11 @@
  */
 import { bgMatrix, bgSize, rotationOf } from '../ink/bgframe';
 import { ACCENT, DOT, inkColor, LINE, PAPER_FILL, paperGeometry } from '../ink/paper';
+import { dashArray, dashOffsets } from '../ink/dash';
 import { quantWidth, strokeAlpha, strokeWidths } from '../ink/pen';
-import { FILL_ALPHA, fillable, shapeOps } from '../ink/shapes';
+import { pencilLevels } from '../ink/tuned';
+import { fillable, fillAlphaOf, shapeOps, shapeParts, type ShapeOp } from '../ink/shapes';
+import { PENCIL_LEVELS } from '../ink/width';
 import type { Paper, ShapeItem, Stroke } from '../model/types';
 import { normRotation } from './size';
 
@@ -23,6 +26,8 @@ export interface PdfPath {
   ops: PathOp[];
   /** Constant opacity + blend mode (highlighter). */
   alpha?: { a: number; blend: 'Multiply' | 'Screen' | 'Normal' };
+  /** Dash array and phase in PDF units. */
+  dash?: { array: number[]; phase: number };
 }
 
 /**
@@ -115,6 +120,8 @@ export function strokeToPdf(s: Stroke, m: Matrix, dark: boolean): PdfPath[] {
     path.line(p[p.length - 3], p[p.length - 2]);
     return [{ paint: 'stroke', rgb, width: s.size * k, ops: path.ops, alpha }];
   }
+  if (s.tool === 'pencil') return pencilToPdf(s, m, rgb, k);
+  if (s.dash) return dashedToPdf(s, m, rgb, k);
   const widths = strokeWidths(s);
   if (n === 1) {
     const path = new Path(m);
@@ -136,18 +143,67 @@ export function strokeToPdf(s: Stroke, m: Matrix, dark: boolean): PdfPath[] {
   return out;
 }
 
-/** A shape as PDF paths: optional 25% fill under a round-joined outline (same path as on screen). */
-export function shapeToPdf(sh: ShapeItem, m: Matrix, dark: boolean): PdfPath[] {
-  const ops: PathOp[] = shapeOps(sh).map((o) => {
-    if (o[0] === 'm') return ['m', ...applyMatrix(m, o[1], o[2])];
-    if (o[0] === 'l') return ['l', ...applyMatrix(m, o[1], o[2])];
-    return ['c', ...applyMatrix(m, o[1], o[2]), ...applyMatrix(m, o[3], o[4]), ...applyMatrix(m, o[5], o[6])];
-  });
+/**
+ * Pencil in PDF: approximated as one translucent vector stroke (mean width, opacity = mean grain
+ * density). The grain itself is not exported.
+ */
+function pencilToPdf(s: Stroke, m: Matrix, rgb: Rgb, k: number): PdfPath[] {
+  const p = s.pts, n = p.length / 3;
+  const widths = strokeWidths(s), levels = pencilLevels(s);
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const a = Math.round(((mean(levels) + 1) / PENCIL_LEVELS) * 100) / 100;
+  const alpha = { a, blend: 'Normal' as const };
+  const path = new Path(m);
+  if (n === 1) { path.circle(p[0], p[1], widths[0] / 2); return [{ paint: 'fill', rgb, width: 0, ops: path.ops, alpha }]; }
+  path.move(p[0], p[1]);
+  path.line(mid(p, 0, 0), mid(p, 0, 1));
+  for (let j = 1; j < n - 1; j++) path.quad(mid(p, j - 1, 0), mid(p, j - 1, 1), p[j * 3], p[j * 3 + 1], mid(p, j, 0), mid(p, j, 1));
+  path.line(p[p.length - 3], p[p.length - 2]);
+  return [{ paint: 'stroke', rgb, width: mean(widths) * k, ops: path.ops, alpha }];
+}
+
+/** Dashed / dotted ball pen: one path per segment with its dash phase, as on screen. */
+function dashedToPdf(s: Stroke, m: Matrix, rgb: Rgb, k: number): PdfPath[] {
+  const p = s.pts, n = p.length / 3;
+  if (n === 1) { const path = new Path(m); path.circle(p[0], p[1], s.size / 2); return [{ paint: 'fill', rgb, width: 0, ops: path.ops }]; }
+  const off = dashOffsets(p), array = dashArray(s.dash!, s.size).map((v) => v * k);
   const out: PdfPath[] = [];
-  if (sh.fill && fillable(sh)) {
-    out.push({ paint: 'fill', rgb: hexRgb(inkColor(sh.fill, dark)), width: 0, ops, alpha: { a: FILL_ALPHA, blend: 'Normal' } });
+  for (let j = 0; j < n - 1; j++) {
+    const path = new Path(m);
+    segment(path, p, j);
+    out.push({ paint: 'stroke', rgb, width: s.size * k, ops: path.ops, dash: { array, phase: off[j] * k } });
   }
-  out.push({ paint: 'stroke', rgb: hexRgb(inkColor(sh.color, dark)), width: sh.size * matrixScale(m), ops });
+  const tail = new Path(m);
+  tail.move(mid(p, n - 2, 0), mid(p, n - 2, 1));
+  tail.line(p[p.length - 3], p[p.length - 2]);
+  out.push({ paint: 'stroke', rgb, width: s.size * k, ops: tail.ops, dash: { array, phase: off[n - 1] * k } });
+  return out;
+}
+
+const mapOps = (ops: ShapeOp[], m: Matrix): PathOp[] => ops.map((o) => {
+  if (o[0] === 'm') return ['m', ...applyMatrix(m, o[1], o[2])];
+  if (o[0] === 'l') return ['l', ...applyMatrix(m, o[1], o[2])];
+  return ['c', ...applyMatrix(m, o[1], o[2]), ...applyMatrix(m, o[3], o[4]), ...applyMatrix(m, o[5], o[6])];
+});
+
+/** A shape as PDF paths: optional fill (25% by default) under a round-joined outline (same path as on screen). */
+export function shapeToPdf(sh: ShapeItem, m: Matrix, dark: boolean): PdfPath[] {
+  const parts = shapeParts(sh);
+  const styled = !!sh.dash || parts.heads.some((h) => h.solid);
+  const ops = mapOps(styled ? parts.body : shapeOps(sh), m);
+  const out: PdfPath[] = [];
+  const rgb = hexRgb(inkColor(sh.color, dark)), width = sh.size * matrixScale(m);
+  if (sh.fill && fillable(sh)) {
+    out.push({ paint: 'fill', rgb: hexRgb(inkColor(sh.fill, dark)), width: 0, ops, alpha: { a: fillAlphaOf(sh), blend: 'Normal' } });
+  }
+  out.push({ paint: 'stroke', rgb, width, ops, ...(sh.dash ? { dash: { array: dashArray(sh.dash, sh.size).map((v) => v * matrixScale(m)), phase: 0 } } : {}) });
+  if (styled) {
+    for (const h of parts.heads) {
+      const hops = mapOps(h.ops, m);
+      if (h.solid) out.push({ paint: 'fill', rgb, width: 0, ops: hops });
+      out.push({ paint: 'stroke', rgb, width, ops: hops });
+    }
+  }
   return out;
 }
 

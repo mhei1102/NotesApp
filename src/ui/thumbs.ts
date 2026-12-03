@@ -7,6 +7,7 @@ import type { Repo } from '../store';
 const cache = new Map<string, string>();
 const latest = new Map<string, string>(); // page id@width -> current cache key
 let queue: Promise<unknown> = Promise.resolve();
+const THUMB_MAX = 600;
 
 function keyOf(p: Page, width: number) { return `${p.id}@${width}:${p.updatedAt}:${p.paper.template}:${p.paper.color}`; }
 
@@ -24,6 +25,13 @@ export function thumbUrl(p: Page, width: number): Promise<string> {
     const old = latest.get(slot);
     if (old && old !== key) { const u = cache.get(old); if (u) URL.revokeObjectURL(u); cache.delete(old); }
     latest.set(slot, key);
+    // Bounded: forget the oldest thumbnails (insertion order) beyond THUMB_MAX.
+    while (cache.size > THUMB_MAX) {
+      const [k, u] = cache.entries().next().value as [string, string];
+      URL.revokeObjectURL(u); cache.delete(k);
+      const sl = k.slice(0, k.indexOf(':'));
+      if (latest.get(sl) === k) latest.delete(sl);
+    }
     return url;
   });
   queue = job.catch(() => undefined);

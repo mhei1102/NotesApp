@@ -1,9 +1,12 @@
-import type { PDFDocument, PDFImage, PDFName, PDFPage } from 'pdf-lib';
-import type { ImageItem, Page, ShapeItem, Stroke, TapeItem, TextItem } from '../model/types';
+import type { PDFDocument, PDFImage, PDFName, PDFPage, PDFRef } from 'pdf-lib';
+import type { ImageItem, NoteItem, Page, ShapeItem, Stroke, TableItem, TapeItem, TextItem } from '../model/types';
 import { fullFrame } from '../ink/imagemath';
 import { bgMatrix, bgSize, rotationOf } from '../ink/bgframe';
 import { pageMatrix, paperToPdf, shapeToPdf, strokeToPdf, type Matrix, type PdfPath } from './geometry';
 import { blobBytes } from './pdfjs';
+import { itemBox } from '../ink/items';
+import { linkedRuns, textRuns } from '../ink/textruns';
+import { InvisibleText, LinkAnnots, lineMatrix, markPaths, pdfRect } from './exportB11';
 
 type Lib = typeof import('pdf-lib');
 
@@ -37,7 +40,7 @@ export function frameMatrix(m: Matrix, it: { x: number; y: number; rotation: num
 /** Unit square of an image XObject (y up) -> local rect (lx, ly, lw, lh) of a frame (y down). */
 export const unitToRect = (lx: number, ly: number, lw: number, lh: number): Matrix => [lw, 0, 0, -lh, lx, ly + lh];
 
-/** A text box rendered to PNG covering local rect (x, y, w, h) of its frame. */
+/** A text box, note or table rendered to PNG covering local rect (x, y, w, h) of its frame. */
 export interface TextRaster { png: Blob; x: number; y: number; w: number; h: number }
 
 export interface ExportOptions {
@@ -46,9 +49,11 @@ export interface ExportOptions {
   /** Fallback for a source PDF pdf-lib cannot read: a JPEG of that page (pdf.js render). */
   rasterize?(page: Page): Promise<Blob | null>;
   /** Text boxes are embedded as PNGs (no font embedding); without this they are left out. */
-  rasterText?(item: TextItem, dark: boolean): Promise<TextRaster | null>;
+  rasterText?(item: TextItem | NoteItem | TableItem, dark: boolean): Promise<TextRaster | null>;
   /** Tapes as PNGs in page-local units (drawn last: they cover everything); without this they are left out. */
   rasterTape?(item: TapeItem): Promise<TextRaster | null>;
+  /** false: ink and items only (no paper, no PDF page, no background image). Default true. */
+  background?: boolean;
 }
 
 async function embedBytes(doc: PDFDocument, blob: Blob): Promise<PDFImage | null> {
@@ -90,6 +95,7 @@ function emit(lib: Lib, doc: PDFDocument, pg: PDFPage, paths: PdfPath[], states:
     if (p.paint === 'stroke') {
       ops.push(lib.setStrokingRgbColor(r, g, b), lib.setLineWidth(r3(p.width)),
         lib.setLineCap(lib.LineCapStyle.Round), lib.setLineJoin(lib.LineJoinStyle.Round));
+      if (p.dash) ops.push(lib.setDashPattern(p.dash.array.map(r3), r3(p.dash.phase)));
     } else {
       ops.push(lib.setFillingRgbColor(r, g, b));
     }
@@ -100,7 +106,8 @@ function emit(lib: Lib, doc: PDFDocument, pg: PDFPage, paths: PdfPath[], states:
     }
     ops.push(p.paint === 'stroke' ? lib.stroke() : lib.fill(), lib.popGraphicsState());
   }
-  if (ops.length) pg.pushOperators(...ops);
+  // In chunks: one spread of a big board's dot grid (100k+ operators) overflows the call stack.
+  for (let i = 0; i < ops.length; i += 4096) pg.pushOperators(...ops.slice(i, i + 4096));
 }
 
 /**
@@ -140,7 +147,8 @@ async function copySources(lib: Lib, out: PDFDocument, pages: readonly Page[], o
 export async function exportPdf(pages: readonly Page[], o: ExportOptions): Promise<Uint8Array> {
   const lib = await import('pdf-lib');
   const out = await lib.PDFDocument.create();
-  const copied = await copySources(lib, out, pages, o);
+  const bg = o.background !== false;
+  const copied = bg ? await copySources(lib, out, pages, o) : new Map<Page, PDFPage>();
   // Each image asset is embedded once, however many times it is used.
   const embedded = new Map<string, Promise<PDFImage | null>>();
   const embedAsset = (id: string) => {
@@ -150,13 +158,23 @@ export async function exportPdf(pages: readonly Page[], o: ExportOptions): Promi
   };
   let pg!: PDFPage;
   let m!: Matrix;
+  const links = new LinkAnnots(), layer = new InvisibleText(lib, out), refs = new Map<string, PDFRef>();
+  /** Link areas and the selectable text of one item. */
+  const extras = (it: Page['items'][number]) => {
+    if (it.link) {
+      if (it.type === 'textmark') for (const r of it.rects) links.add(pg, pdfRect(m, r), it.link);
+      else { const b = itemBox(it); links.add(pg, pdfRect(m, { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }), it.link); }
+    }
+    for (const r of linkedRuns(it)) links.add(pg, pdfRect(frameMatrix(m, r.frame), r), r.link);
+    layer.write(pg, textRuns(it).map((r) => ({ tm: lineMatrix(frameMatrix(m, r.frame), r.x, r.base, r.w, Array.from(r.text).length, r.size), size: r.size, text: r.text })));
+  };
   const drawImage = async (it: ImageItem) => {
     const img = await embedAsset(it.assetId);
     if (!img) return;
     const f = fullFrame(it);
     placeImage(lib, pg, img, frameMatrix(m, it), unitToRect(f.ox, f.oy, f.fw, f.fh), it.crop ? [it.w, it.h] : null);
   };
-  const drawText = async (it: TextItem, dark: boolean) => {
+  const drawText = async (it: TextItem | NoteItem | TableItem, dark: boolean) => {
     const r = await o.rasterText?.(it, dark).catch(() => null);
     if (!r) return;
     const img = await out.embedPng(await blobBytes(r.png));
@@ -164,7 +182,7 @@ export async function exportPdf(pages: readonly Page[], o: ExportOptions): Promi
   };
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
-    const dark = page.paper.color === 'dark';
+    const dark = bg && page.paper.color === 'dark';
     const src = copied.get(page);
     const states = new Map<string, PDFName>();
     const rot = rotationOf(page.paper);
@@ -179,8 +197,8 @@ export async function exportPdf(pages: readonly Page[], o: ExportOptions): Promi
     } else {
       pg = out.addPage([page.w, page.h]);
       m = pageMatrix([0, 0, page.w, page.h], 0, page.w);
-      if (!page.paper.pdf) emit(lib, out, pg, paperToPdf(page.paper.image ? { ...page.paper, template: 'blank' } : page.paper, page.w, page.h, m), states);
-      if (page.paper.image) {
+      if (bg && !page.paper.pdf) emit(lib, out, pg, paperToPdf(page.paper.image ? { ...page.paper, template: 'blank' } : page.paper, page.w, page.h, m), states);
+      if (!bg) { /* ink and items only */ } else if (page.paper.image) {
         const img = await embedAsset(page.paper.image.assetId);
         if (img) placeBg(img);
       } else if (page.paper.pdf) {
@@ -188,15 +206,20 @@ export async function exportPdf(pages: readonly Page[], o: ExportOptions): Promi
         if (jpg) placeBg(await out.embedJpg(await blobBytes(jpg)));
       }
     }
+    refs.set(page.id, pg.ref);
     let batch: PdfPath[] = [];
     const flush = () => { emit(lib, out, pg, batch, states); batch = []; };
+    // Like the screen: highlights under everything, underline / strike marks over ink, tapes last.
+    for (const it of page.items) if (it.type === 'textmark' && it.kind === 'highlight') batch.push(...markPaths(it, m, dark));
     for (const it of page.items) {
-      if (it.type === 'tape') continue;
+      extras(it);
+      if (it.type === 'tape' || it.type === 'textmark') continue;
       if (it.type === 'stroke' || it.type === 'shape') { batch.push(...itemPaths(it, m, dark)); continue; }
       flush(); // keep z-order: vectors before this item are written first
       if (it.type === 'image') await drawImage(it);
       else await drawText(it, dark);
     }
+    for (const it of page.items) if (it.type === 'textmark' && it.kind !== 'highlight') batch.push(...markPaths(it, m, dark));
     flush();
     for (const it of page.items) {
       if (it.type !== 'tape') continue;
@@ -206,5 +229,7 @@ export async function exportPdf(pages: readonly Page[], o: ExportOptions): Promi
     o.onProgress?.(i + 1, pages.length);
     await new Promise((r) => setTimeout(r, 0));
   }
+  links.finish(lib, out, refs);
+  layer.finish();
   return out.save();
 }

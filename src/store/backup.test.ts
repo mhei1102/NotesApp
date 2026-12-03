@@ -11,6 +11,15 @@ const items: Item[] = [
   { type: 'text', id: 't', x: 10, y: 10, w: 100, rotation: 0, text: '肌肉 Muscle', font: 'sans', fontSize: 16, color: '#000', bold: true, italic: false, align: 'left', bg: null },
   { type: 'image', id: 'im', assetId: 'img1', x: 0, y: 0, w: 50, h: 40, rotation: 0, crop: { x: 0.1, y: 0, w: 0.8, h: 1 } },
   { type: 'tape', id: 'tp', pts: [0, 0, 100, 0], size: 20, pattern: 'stripes', color: '#f2a65a', revealed: false },
+  { type: 'text', id: 'rt', x: 10, y: 60, w: 160, rotation: 0, text: 'A\nb', font: 'sans', fontSize: 16, color: '#000', bold: false, italic: false, align: 'left', bg: '#fff',
+    rich: { paras: [{ runs: [{ text: 'A', b: true, color: '#c00' }], list: 'check', checked: true }, { runs: [{ text: 'b' }], indent: 1 }], strikeDone: true },
+    box: { border: 'dashed', borderWidth: 2, radius: 6, shadow: true, fillAlpha: 0.6 } },
+  { type: 'note', id: 'nt', x: 200, y: 20, w: 170, h: 170, rotation: 0.1, color: '#fde68a', shape: 'square', collapsed: true, text: '便條',
+    style: { font: 'sans', fontSize: 16, color: '#1d1d1f', bold: false, italic: false, align: 'left', bg: null },
+    ink: [{ type: 'stroke', id: 'ns', tool: 'pen', color: '#111', size: 2, pts: [5, 5, 0.5, 20, 20, 0.5] }] },
+  { type: 'table', id: 'tb', x: 20, y: 300, rotation: 0, cols: [80, 90], rows: [24, 24], header: true, banded: true, borderColor: '#8e8e93', borderWidth: 1,
+    style: { font: 'sans', fontSize: 14, color: '#000', bold: false, italic: false, align: 'left', bg: null },
+    cells: [[{ text: 'Muscle' }, { text: '神經' }], [{ text: 'Deltoid', fill: '#fff3b0' }, { text: 'Axillary', rich: { paras: [{ runs: [{ text: 'Axillary', i: true }] }] } }]] },
 ];
 
 function library(): { b: Backend; seed: Promise<void> } {

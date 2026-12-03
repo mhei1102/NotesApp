@@ -12,7 +12,8 @@ export class Laser {
   private trails: Trail[] = [];
   private raf = 0;
 
-  constructor(private s: Scene, private el: HTMLCanvasElement) {}
+  /** `dot()`: only a dot that follows the pointer, no trail. */
+  constructor(private s: Scene, private el: HTMLCanvasElement, private dot: () => boolean = () => false) {}
 
   get visible(): boolean { return this.trails.length > 0; }
 
@@ -24,6 +25,7 @@ export class Laser {
     return {
       move: (samples) => {
         for (let i = 0; i + 2 < samples.length; i += 3) trail.pts.push(...toPage(this.s.view, samples[i], samples[i + 1]));
+        if (this.dot() && trail.pts.length > 2) trail.pts = trail.pts.slice(-2);
         if (!this.raf) this.draw();
       },
       end: () => { trail.end = performance.now(); this.loop(); },

@@ -34,6 +34,8 @@ export interface ObjectApi {
   panBy(dx: number, dy: number): void;
   /** Cover (false) or reveal (true) every tape on page `i`; saved, not an undo step. */
   setTapesRevealed(i: number, revealed: boolean): void;
+  /** Remove every tape on page `i` (one undo step). */
+  removeTapes(i: number): void;
 }
 
 export interface ObjectDeps {
@@ -108,6 +110,13 @@ export function createObjectApi(d: ObjectDeps): ObjectApi {
       const page = s.pages[i];
       if (!page || d.busy() || !setAllTapes(page, revealed)) return;
       d.changed({ pageIds: [page.id], structure: false, removed: [], added: [] });
+    },
+    removeTapes(i) {
+      const page = s.pages[i];
+      if (!page || d.busy() || !page.items.some((it) => it.type === 'tape')) return;
+      sel.clear();
+      const ch = history.setItems([{ pageId: page.id, items: page.items.filter((it) => it.type !== 'tape') }]);
+      if (ch) d.changed(ch);
     },
   };
 }

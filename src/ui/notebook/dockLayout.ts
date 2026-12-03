@@ -10,8 +10,8 @@ export const ROW_BORDER = 1;
 /** Viewport margin the dock keeps (max-width: calc(100vw - 16px)). */
 export const VIEW_MARGIN = 16;
 
-/** Tools: pen, highlighter, eraser, lasso, shape, text, tape, laser + the image button. */
-export const ROW1 = { leading: 0, tools: 9, trailing: 3, dividers: 1 };
+/** Tools: the ten default pins (toolRegistry.tsx) + the "more" button. */
+export const ROW1 = { leading: 0, tools: 11, trailing: 3, dividers: 1 };
 
 /** Width of row 1 in CSS px with `spare` extra tool buttons. */
 export function row1Width(spare = 0): number {
@@ -20,3 +20,9 @@ export function row1Width(spare = 0): number {
 }
 
 export const fitsWithoutScroll = (viewport: number, spare = 0) => row1Width(spare) <= viewport - VIEW_MARGIN;
+
+/** How many pinned tools fit next to the "more" button and the trailing buttons. */
+export function pinSlots(viewport: number): number {
+  const fixed = (1 + ROW1.trailing) * BTN + ROW1.dividers * DIVIDER_W + 2 * (ROW_PAD + ROW_BORDER);
+  return Math.max(1, Math.floor((viewport - VIEW_MARGIN - fixed) / BTN));
+}

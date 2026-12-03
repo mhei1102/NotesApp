@@ -2,6 +2,7 @@
  * Geometric shape recogniser for draw-and-hold (no ML) plus the snapping rules of the shape tool.
  * Pure functions on page-local units.
  */
+import { fitArrow, fitDiamond, fitStar } from './recogx';
 import type { ShapeKind } from './types';
 
 export interface Recognized { shape: ShapeKind; x: number; y: number; w: number; h: number; rotation: number }
@@ -218,11 +219,31 @@ export function recognize(pts: number[], opts: { minSize?: number; linesOnly?: b
     const [w, h] = snapLine(ex - sx, ey - sy);
     return { shape: 'line', x: sx, y: sy, w, h, rotation: 0 };
   }
-  if (opts.linesOnly || chord > 0.25 * diag || length < 2 * diag) return null;
+  if (opts.linesOnly) return null;
+  if (chord > 0.25 * diag) return arrowOf(xy, diag);
+  if (length < 2 * diag) return null;
   const v = corners(xy, 0.06 * diag);
+  const star = v.length === 5 || v.length === 10 ? fitStar(v) : null;
+  if (star && polygonError(xy, v) < 0.035 * diag) return star;
   const ell = fitEllipse(xy);
   const polyErr = v.length === 3 || v.length === 4 ? polygonError(xy, v) : Infinity;
-  if (polyErr < 0.035 * diag && polyErr <= ell.err) return v.length === 3 ? fitTriangle(v) : fitRect(v);
+  if (polyErr < 0.035 * diag && polyErr <= ell.err) return v.length === 3 ? fitTriangle(v) : fitDiamond(v) ?? fitRect(v);
   if (ell.err < 0.04 * diag) return ell.r;
   return null;
+}
+
+/** An open stroke that is a one-stroke arrow (corners within 4% of the stroke's size). */
+function arrowOf(xy: number[], diag: number): Recognized | null {
+  const n = xy.length / 2, eps = 0.05 * diag;
+  const idx = [0];
+  rdp(xy, 0, n - 1, eps, idx);
+  if (idx.length !== 5) return null;
+  const v = idx.map((i) => [xy[i * 2], xy[i * 2 + 1]]);
+  let err = 0;
+  for (let i = 0; i < n; i++) {
+    let d = Infinity;
+    for (let k = 0; k + 1 < 5; k++) d = Math.min(d, distToSeg(xy[i * 2], xy[i * 2 + 1], v[k][0], v[k][1], v[k + 1][0], v[k + 1][1]));
+    err = Math.max(err, d);
+  }
+  return err < 0.04 * diag ? fitArrow(v) : null;
 }

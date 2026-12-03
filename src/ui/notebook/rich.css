@@ -1,0 +1,35 @@
+/* Rich-text editor (contenteditable) and the rich options row. Layout numbers mirror ink/richlayout.ts. */
+.rich-frame { position: absolute; inset: 0; box-sizing: border-box; pointer-events: none; }
+.rich-input { position: relative; box-sizing: border-box; cursor: text; }
+.rich-input .rp { position: relative; margin: 0; min-height: 1.4em; min-height: 1lh; }
+.rich-input .rp::before {
+  position: absolute; top: 0; left: var(--ix); width: var(--mw); box-sizing: border-box;
+  font-weight: normal; font-style: normal; text-decoration: none;
+  user-select: none; -webkit-user-select: none; pointer-events: none;
+}
+.rich-input .rp.l-bullet::before { content: attr(data-m); width: calc(var(--mw) * 0.9); text-align: center; }
+.rich-input .rp.l-number::before { content: attr(data-m); text-align: right; padding-right: 0.3em; }
+.rich-input .rp.l-check::before {
+  content: ''; width: 0.78em; height: 0.78em; top: calc(0.7em - 0.39em); top: calc(0.5lh - 0.39em);
+  left: calc(var(--ix) + var(--mw) * 0.45 - 0.39em);
+  border: max(1px, 0.07em) solid currentColor; border-radius: 0.16em;
+}
+.rich-input .rp.l-check { cursor: default; }
+.rich-input .rp.l-check.done::before {
+  background: currentColor url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.2 5.2l2 2 3.6-4.2' fill='none' stroke='white' stroke-width='1.4'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.rich-input .rp.done > span { opacity: 0.5; }
+.rich-input .rp.struck > span { text-decoration: line-through; }
+
+.row2 .chip { min-width: 32px; padding: 0 8px; font-size: 12px; border-radius: 16px; }
+.row2 .glyph { font-size: 15px; line-height: 1; }
+.table-grid { display: grid; gap: 3px; padding: 10px; }
+.table-grid button { width: 22px; height: 22px; border: 1px solid var(--hair, #c7c7cc); border-radius: 4px; background: transparent; padding: 0; }
+.table-grid button[data-on='true'] { background: #1f5fbf33; border-color: #1f5fbf; }
+.table-grid-label { text-align: center; font-size: 13px; padding-bottom: 8px; }
+.tbl-handle { position: absolute; pointer-events: auto; touch-action: none; }
+.tbl-handle.col { width: 16px; margin-left: -8px; cursor: col-resize; }
+.tbl-handle.row { height: 16px; margin-top: -8px; cursor: row-resize; }
+.tbl-handle:hover::after, .tbl-handle:active::after { content: ''; position: absolute; background: #1f5fbf; }
+.tbl-handle.col:hover::after, .tbl-handle.col:active::after { left: 7px; width: 2px; top: 0; bottom: 0; }
+.tbl-handle.row:hover::after, .tbl-handle.row:active::after { top: 7px; height: 2px; left: 0; right: 0; }

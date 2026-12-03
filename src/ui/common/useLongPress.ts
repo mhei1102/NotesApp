@@ -4,7 +4,7 @@ import { useRef } from 'react';
  * Long-press (≈500 ms without moving) calls `onLong` with the element's rect; a normal tap calls
  * `onTap`. The click that follows a long press is swallowed.
  */
-export function useLongPress(onTap: () => void, onLong: (r: DOMRect) => void, ms = 500) {
+export function useLongPress(onTap: (e?: React.MouseEvent<HTMLElement>) => void, onLong: (r: DOMRect) => void, ms = 500) {
   const timer = useRef(0);
   const start = useRef<{ x: number; y: number } | null>(null);
   const fired = useRef(false);
@@ -24,7 +24,7 @@ export function useLongPress(onTap: () => void, onLong: (r: DOMRect) => void, ms
     onPointerUp: cancel,
     onPointerCancel: cancel,
     onPointerLeave: cancel,
-    onClick() { if (fired.current) { fired.current = false; return; } onTap(); },
+    onClick(e: React.MouseEvent<HTMLElement>) { if (fired.current) { fired.current = false; return; } onTap(e); },
     onContextMenu(e: React.MouseEvent<HTMLElement>) {
       e.preventDefault();
       cancel();

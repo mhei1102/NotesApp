@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { DbTooNewError, memoryBackend, openBackend, openIdb, type Backend } from './backend';
+import { DB_VERSION, DbTooNewError, memoryBackend, openBackend, openIdb, type Backend } from './backend';
 import { Repo } from './repo';
 import { Saver } from './saver';
 import type { Page } from '../model/types';
@@ -61,10 +61,10 @@ describe('openBackend', () => {
     const p = openIdb('blocked-db', { onBlocked: () => { blocked = true; old.close(); } });
     const db = await p;
     expect(blocked).toBe(true);
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(DB_VERSION);
     let asked = false;
     db.onversionchange = () => { asked = true; db.close(); };
-    await new Promise<void>((res) => { const r = indexedDB.open('blocked-db', 3); r.onsuccess = () => { r.result.close(); res(); }; });
+    await new Promise<void>((res) => { const r = indexedDB.open('blocked-db', DB_VERSION + 1); r.onsuccess = () => { r.result.close(); res(); }; });
     expect(asked).toBe(true);
   });
 });

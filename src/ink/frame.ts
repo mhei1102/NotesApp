@@ -44,3 +44,22 @@ export function frameHit(f: Frame, ax: number, ay: number, bx: number, by: numbe
   }
   return false;
 }
+
+type Mat = [number, number, number, number, number, number];
+
+/**
+ * Box rotated about its top-left corner under affine `m`: new corner, rotation and the scale of the
+ * local x / y axes. Mirroring is dropped (the box keeps its centre instead).
+ */
+export function mapFrame(x: number, y: number, w: number, h: number, rot: number, m: Mat) {
+  const apply = (px: number, py: number): [number, number] => [m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]];
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const ux = m[0] * c + m[2] * s, uy = m[1] * c + m[3] * s;
+  const vx = -m[0] * s + m[2] * c, vy = -m[1] * s + m[3] * c;
+  const rotation = Math.atan2(uy, ux);
+  const sx = Math.hypot(ux, uy), sy = Math.hypot(vx, vy);
+  if (m[0] * m[3] - m[1] * m[2] >= 0) { const [nx, ny] = apply(x, y); return { x: nx, y: ny, rotation, sx, sy }; }
+  const [cx, cy] = apply(x + (w / 2) * c - (h / 2) * s, y + (w / 2) * s + (h / 2) * c);
+  const W = w * sx, H = h * sy, C = Math.cos(rotation), S = Math.sin(rotation);
+  return { x: cx - (W / 2) * C + (H / 2) * S, y: cy - (W / 2) * S - (H / 2) * C, rotation, sx, sy };
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Repo } from '../../store';
 import {
-  normalizePrefs, PREFS_KEY, selectColor, selectSize, setColorSlot, setSizeSlot, type PresetTool, type ToolPrefs,
+  normalizePrefs, PREFS_KEY, selectColor, selectSize, setColorSlot, setSizeSlot, type PresetTool, type SizeTool, type ToolPrefs,
 } from '../presets';
 import type { EditorState } from './ToolEditors';
 
@@ -11,6 +11,12 @@ let cached: ToolPrefs | null = null;
 export async function loadPrefs(repo: Repo): Promise<ToolPrefs> {
   if (cached) return cached;
   cached = normalizePrefs(await repo.meta(PREFS_KEY).catch(() => undefined));
+  // Batch 12a: the record button joins the end of the row once (it can be unpinned later).
+  if (!(await repo.meta('recPinned').catch(() => true))) {
+    if (!cached.pins.includes('record')) cached = { ...cached, pins: [...cached.pins, 'record'] };
+    const done = cached;
+    void repo.setMeta(PREFS_KEY, done).then(() => repo.setMeta('recPinned', true)).catch(() => undefined);
+  }
   return cached;
 }
 
@@ -29,7 +35,12 @@ export function useToolPrefs(repo: Repo, initial: ToolPrefs, text: { color: stri
     return () => window.clearTimeout(t);
   }, [repo, prefs]);
 
-  const onSlot = (tool: PresetTool, what: 'color' | 'size', i: number, anchor: DOMRect) => {
+  const onSlot = (tool: SizeTool, what: 'color' | 'size', i: number, anchor: DOMRect) => {
+    if (tool === 'eraser' || tool === 'tape') {
+      if (prefs[tool].size === i) setEditor({ kind: 'size', tool, slot: i, anchor });
+      else setPrefs((x) => (tool === 'tape' ? { ...x, tape: { ...x.tape, size: i } } : { ...x, eraser: { ...x.eraser, size: i as 0 | 1 | 2 } }));
+      return;
+    }
     const p = prefs.presets[tool];
     if (what === 'size') {
       if (p.size === i) setEditor({ kind: 'size', tool, slot: i, anchor });
@@ -46,7 +57,7 @@ export function useToolPrefs(repo: Repo, initial: ToolPrefs, text: { color: stri
     setPrefs((x) => setColorSlot(x, tool, slot, hex));
     if (tool === 'text') text.setColor(hex);
   };
-  const editSize = (tool: PresetTool, slot: number, v: number) => setPrefs((x) => setSizeSlot(x, tool, slot, v));
+  const editSize = (tool: SizeTool, slot: number, v: number) => setPrefs((x) => setSizeSlot(x, tool, slot, v));
 
   return { prefs, setPrefs, editor, setEditor, onSlot, editColor, editSize };
 }

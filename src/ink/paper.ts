@@ -6,7 +6,8 @@ import { paperGeometry } from './paperTemplates';
 export { CORNELL_CUE, CORNELL_HEADER, CORNELL_SUMMARY, GRID_PITCH, paperScale, RULE_GAP, RULE_TOP, type PaperGeometry } from './paperGeo';
 export { paperGeometry } from './paperTemplates';
 
-export const DESK_COLOR = '#e9e6e1';
+/** Desk behind the pages (app chrome: follows the light / dark appearance). */
+export { DESK_COLOR, setDeskColor } from './desk';
 
 export const PAPER_FILL: Record<PaperColor, string> = {
   white: '#ffffff', cream: '#fbf6e6', dark: '#1f2125', grey: '#eff0f1', green: '#eef5e9', blue: '#ecf2f9', pink: '#fbeff1',

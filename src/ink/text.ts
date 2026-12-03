@@ -3,6 +3,9 @@ import type { Box } from './geometry';
 import { frameBox, frameHit, type Frame } from './frame';
 import { inkColor } from './paper';
 import { fontCss, layoutText, TEXT_PAD, type Measure, type TextLayout } from './textlayout';
+import { checkboxAt, layoutRich, type FontMetrics, type Metrics, type RichLayout } from './richlayout';
+import { drawBoxFrame, drawRichText } from './richdraw';
+import { plainDoc } from './richmodel';
 import type { TextItem, TextStyle } from './types';
 
 let mctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
@@ -40,15 +43,46 @@ export const measureText: Measure = (t, st) => {
   return w;
 };
 
+const metricsCache = new Map<string, FontMetrics>();
+/** Font ascent / descent (the CSS line model), measured once per font. */
+export const fontMetrics: Metrics = (st) => {
+  const font = fontCss(st, 100);
+  let m = metricsCache.get(font);
+  const ctx = measureCtx();
+  if (!m) {
+    m = { asc: 0.8, desc: 0.2 };
+    if (ctx) {
+      ctx.font = font;
+      const t = ctx.measureText('Hg永');
+      if (t.fontBoundingBoxAscent !== undefined) m = { asc: t.fontBoundingBoxAscent / 100, desc: t.fontBoundingBoxDescent / 100 };
+    }
+    metricsCache.set(font, m);
+  }
+  return { asc: m.asc * st.fontSize, desc: m.desc * st.fontSize };
+};
+
+/** Rich path: edited boxes and boxes with a frame style. Old plain boxes keep the plain path. */
+export const isRich = (it: TextItem) => !!(it.rich || it.box);
+const padOf = (it: TextItem) => it.box?.pad ?? TEXT_PAD;
+
 const layouts = new WeakMap<TextItem, TextLayout>();
-/** Layout cached per item object (items are replaced, never mutated). */
+/** Plain layout cached per item object (items are replaced, never mutated). */
 export function textLayout(it: TextItem): TextLayout {
   let l = layouts.get(it);
   if (!l) { l = layoutText(it, measureText); layouts.set(it, l); }
   return l;
 }
+const richLayouts = new WeakMap<TextItem, RichLayout>();
+export function richLayout(it: TextItem): RichLayout {
+  let l = richLayouts.get(it);
+  if (!l) { l = layoutRich(it, it.rich ?? plainDoc(it.text), it.w, padOf(it), measureText, fontMetrics); richLayouts.set(it, l); }
+  return l;
+}
+export const textHeight = (it: TextItem): number => (isRich(it) ? richLayout(it).height : textLayout(it).height);
+/** Checkbox paragraph under local point (x, y) of a text box, or -1. */
+export const textCheckAt = (it: TextItem, x: number, y: number, tol?: number) => (it.rich ? checkboxAt(richLayout(it), x, y, tol) : -1);
 
-export const textFrame = (it: TextItem): Frame => ({ x: it.x, y: it.y, w: it.w, h: textLayout(it).height, rotation: it.rotation });
+export const textFrame = (it: TextItem): Frame => ({ x: it.x, y: it.y, w: it.w, h: textHeight(it), rotation: it.rotation });
 export const textBox = (it: TextItem): Box => frameBox(textFrame(it));
 export const textHit = (it: TextItem, ax: number, ay: number, bx: number, by: number, r: number) =>
   frameHit(textFrame(it), ax, ay, bx, by, r);
@@ -65,6 +99,7 @@ function baseline(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContex
 
 /** Draws in page-local units (ctx already transformed to the page). */
 export function drawText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, it: TextItem, dark: boolean): void {
+  if (isRich(it)) { drawRichItem(ctx, it, dark); return; }
   const l = textLayout(it);
   ctx.save();
   ctx.translate(it.x, it.y);
@@ -79,18 +114,12 @@ export function drawText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderin
   ctx.restore();
 }
 
-/** PNG of a text box at `k` px per unit, covering its frame plus a small margin (for PDF export). */
-export async function textPng(it: TextItem, dark: boolean, k = 3): Promise<{ png: Blob; x: number; y: number; w: number; h: number }> {
-  const l = textLayout(it);
-  const m = Math.ceil(it.fontSize * 0.5);
-  const w = it.w + 2 * m, h = l.height + 2 * m;
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-  const ctx = c.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D not available');
-  ctx.setTransform(c.width / w, 0, 0, c.height / h, m * (c.width / w), m * (c.height / h));
-  drawText(ctx, { ...it, x: 0, y: 0, rotation: 0 }, dark);
-  const png = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob failed'))), 'image/png'));
-  c.width = c.height = 0;
-  return { png, x: -m, y: -m, w, h };
+function drawRichItem(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, it: TextItem, dark: boolean): void {
+  const l = richLayout(it);
+  ctx.save();
+  ctx.translate(it.x, it.y);
+  if (it.rotation) ctx.rotate(it.rotation);
+  drawBoxFrame(ctx, it.w, l.height, it.bg, it.box);
+  drawRichText(ctx, l, dark, !!it.bg, !!it.rich?.strikeDone);
+  ctx.restore();
 }

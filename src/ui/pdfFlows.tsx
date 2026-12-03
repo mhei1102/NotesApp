@@ -44,14 +44,15 @@ export function usePdfImport() {
     if (pdfs.length === 0 || running.current) return;
     running.current = true;
     setState({ value: 0 });
+    let i = 0;
     try {
-      for (let i = 0; i < pdfs.length; i++) {
+      for (; i < pdfs.length; i++) {
         const r = await readPdfFile(pdfs[i], (x) => setState({ value: (i + x * 0.9) / pdfs.length }));
         await each(r, pdfs[i]);
       }
       setState(null);
     } catch (e) {
-      setState({ error: errorText(e) });
+      setState({ error: `「${pdfs[i]?.name ?? ''}」${errorText(e)}` });
     } finally {
       running.current = false;
     }
@@ -61,13 +62,17 @@ export function usePdfImport() {
 }
 
 /** Hidden multi-file PDF picker; `open()` must be called from a tap. */
-export function usePdfPicker(onFiles: (files: File[]) => void) {
+export const usePdfPicker = (onFiles: (files: File[]) => void) => useFilePicker(onFiles, 'application/pdf');
+/** Hidden multi-file image picker. */
+export const useImagePicker = (onFiles: (files: File[]) => void) => useFilePicker(onFiles, 'image/*');
+
+function useFilePicker(onFiles: (files: File[]) => void, accept: string) {
   const ref = useRef<HTMLInputElement>(null);
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = '';
     if (files.length) onFiles(files);
   };
-  const input = <input ref={ref} type="file" accept="application/pdf" multiple hidden onChange={onChange} />;
+  const input = <input ref={ref} type="file" accept={accept} multiple hidden onChange={onChange} />;
   return { input, open: () => ref.current?.click() };
 }

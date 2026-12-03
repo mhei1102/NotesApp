@@ -55,10 +55,10 @@ describe('precise eraser', () => {
     const pen = line(), hl = line({ tool: 'highlighter' });
     const shape: Item = { type: 'shape', id: 'sh', shape: 'rect', x: 0, y: 0, w: 10, h: 10, rotation: 0, color: '#000', size: 1, fill: null };
     const tape: Item = { type: 'tape', id: 't', pts: [0, 0, 10, 0], size: 22, pattern: 'solid', color: '#f00', revealed: false };
-    expect([pen, hl, shape, tape].map((it) => erasable(it, true, false))).toEqual([true, true, false, false]);
-    expect([pen, hl, shape, tape].map((it) => erasable(it, true, true))).toEqual([false, true, false, false]);
-    expect([pen, hl, shape, tape].map((it) => erasable(it, false, true))).toEqual([false, true, false, false]);
-    expect([pen, hl, shape, tape].map((it) => erasable(it, false, false))).toEqual([true, true, true, true]);
+    expect([pen, hl, shape, tape].map((it) => erasable(it, 'precise', 'all'))).toEqual([true, true, false, false]);
+    expect([pen, hl, shape, tape].map((it) => erasable(it, 'precise', 'highlighter'))).toEqual([false, true, false, false]);
+    expect([pen, hl, shape, tape].map((it) => erasable(it, 'stroke', 'highlighter'))).toEqual([false, true, false, false]);
+    expect([pen, hl, shape, tape].map((it) => erasable(it, 'stroke', 'all'))).toEqual([true, true, true, true]);
   });
 
   it('one drag is one undo step that restores the original strokes exactly', () => {

@@ -48,10 +48,19 @@ export function turnItem(it: Item, dir: Turn, w: number, h: number): Item {
       return { ...it, x: cx - it.w / 2, y: cy - it.h / 2, rotation: wrap(it.rotation + d) };
     }
     case 'text':
+    case 'note':
+    case 'table':
     case 'image': {
       // Frames turn about their top-left corner, so the corner moves and the angle grows; the crop is frame-relative.
       const [x, y] = tp(it.x, it.y);
       return { ...it, x, y, rotation: wrap(it.rotation + d) };
+    }
+    case 'textmark': {
+      const rects = it.rects.map((r) => {
+        const [ax, ay] = tp(r.x, r.y), [bx, by] = tp(r.x + r.w, r.y + r.h);
+        return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+      });
+      return { ...it, rects };
     }
   }
 }

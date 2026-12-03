@@ -8,6 +8,10 @@ import type { Backend } from './backend';
 import { mergeRecords, orphanPages } from './merge';
 import { CUSTOM_TEMPLATES_KEY, type CustomTemplate } from '../model/paper';
 import { isTemplate, mergeTemplates } from './customTemplates';
+import type { ElementCollection } from '../model/elements';
+import { isCollection, isPattern, mergePatterns, TAPE_PATTERNS_KEY, type TapePatternRec } from './elements';
+import type { Clip, StudyRecord } from '../model/media';
+import { isClip, isScrollRec, isStudy, mediaForBackup, restoreMedia, restoreScroll, scrollForBackup, type ScrollRec } from './backupx';
 
 export const BACKUP_FORMAT = 'notesbackup';
 export const BACKUP_VERSION = 1;
@@ -27,26 +31,33 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const json = (v: unknown) => enc.encode(JSON.stringify(v));
 
-type Scope = { notebookId?: string };
+/** `recordings: false` leaves clips and their audio out (default: included). */
+type Scope = { notebookId?: string; notebookIds?: readonly string[]; recordings?: boolean };
 
-/** Builds the backup ZIP of the whole library, or of one notebook (with its folder chain). */
+/** Builds the backup ZIP of the whole library, or of some notebooks (with their folder chains). */
 export async function writeBackup(b: Backend, scope: Scope = {}, now = Date.now()): Promise<Blob> {
   const { Zip, ZipDeflate, ZipPassThrough } = await import('fflate');
   let folders = await b.getAll<Folder>('folders');
   let notebooks = await b.getAll<Notebook>('notebooks');
   let pageIds = await b.keys('pages');
   let assetIds = await b.keys('assets');
-  if (scope.notebookId) {
-    const nb = notebooks.find((n) => n.id === scope.notebookId);
-    if (!nb) throw new BackupError('missing notebook');
-    notebooks = [nb];
+  const ids = scope.notebookIds ?? (scope.notebookId ? [scope.notebookId] : null);
+  if (ids) {
+    const want = new Set(ids);
+    notebooks = notebooks.filter((n) => want.has(n.id));
+    if (notebooks.length === 0) throw new BackupError('missing notebook');
     const byId = new Map(folders.map((f) => [f.id, f]));
-    const chain: Folder[] = [];
-    for (let f = nb.folderId ? byId.get(nb.folderId) : undefined; f && chain.length < 50; f = f.parentId ? byId.get(f.parentId) : undefined) chain.push(f);
-    folders = chain;
-    pageIds = nb.pageIds;
+    const chain = new Map<string, Folder>();
+    for (const nb of notebooks) {
+      let guard = 0;
+      for (let f = nb.folderId ? byId.get(nb.folderId) : undefined; f && guard++ < 50; f = f.parentId ? byId.get(f.parentId) : undefined) chain.set(f.id, f);
+    }
+    folders = [...chain.values()];
+    pageIds = notebooks.flatMap((n) => n.pageIds);
     assetIds = []; // filled while the pages stream past
   }
+  const media = await mediaForBackup(b, ids ? new Set(ids) : null, scope.recordings !== false);
+  assetIds = [...new Set([...assetIds.filter((a) => !media.skipAssets.has(a)), ...media.addAssets])];
 
   const parts: Uint8Array[] = [];
   let fail: (e: unknown) => void = () => undefined;
@@ -68,7 +79,7 @@ export async function writeBackup(b: Backend, scope: Scope = {}, now = Date.now(
   for (const id of pageIds) {
     const p = await b.get<Page>('pages', id);
     if (!p) continue;
-    if (scope.notebookId) for (const a of pageAssetIds(p)) wanted.add(a);
+    if (ids) for (const a of pageAssetIds(p)) wanted.add(a);
     add(`pages/${p.id}.json`, json(p));
     pageCount++;
   }
@@ -81,9 +92,16 @@ export async function writeBackup(b: Backend, scope: Scope = {}, now = Date.now(
     metas.push({ id: a.id, name: a.name, kind: a.kind, mime: a.blob.type, bytes: a.bytes, createdAt: a.createdAt });
   }
   // Custom templates travel with a whole-library backup (their assets are among all assets above).
-  if (!scope.notebookId) add('templates.json', json((await b.get<CustomTemplate[]>('meta', CUSTOM_TEMPLATES_KEY)) ?? []));
+  if (!ids) {
+    add('templates.json', json((await b.get<CustomTemplate[]>('meta', CUSTOM_TEMPLATES_KEY)) ?? []));
+    add('elements.json', json(await b.getAll<ElementCollection>('elements')));
+    add('tapePatterns.json', json((await b.get<TapePatternRec[]>('meta', TAPE_PATTERNS_KEY)) ?? []));
+  }
+  add('clips.json', json(media.clips));
+  add('study.json', json(media.study));
   add('folders.json', json(folders));
   add('notebooks.json', json(notebooks));
+  add('scroll.json', json(await scrollForBackup(b, notebooks.map((n) => n.id))));
   add('assets.json', json(metas));
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: now,
@@ -103,6 +121,14 @@ export interface ParsedBackup {
   assets: Asset[];
   /** Custom templates (optional file; older backups have none). */
   templates: CustomTemplate[];
+  /** Element collections and custom tape patterns (optional files). */
+  elements: ElementCollection[];
+  tapePatterns: TapePatternRec[];
+  /** Recordings and study records (optional files). */
+  clips: Clip[];
+  study: StudyRecord[];
+  /** Per-notebook scroll modes (optional file). */
+  scroll?: ScrollRec[];
 }
 
 /** Unzips and validates a backup file. Throws BackupError on anything unexpected; writes nothing. */
@@ -146,7 +172,7 @@ export async function readBackup(file: Blob): Promise<ParsedBackup> {
     }
     pages.push(p);
   }
-  const metas = list<AssetMeta>(read('assets.json'), (a) => a.kind === 'pdf' || a.kind === 'image', false);
+  const metas = list<AssetMeta>(read('assets.json'), (a) => a.kind === 'pdf' || a.kind === 'image' || a.kind === 'audio', false);
   const assets: Asset[] = metas.map((m) => {
     const data = files.get(`assets/${m.id}`);
     if (!data) throw new BackupError(`missing asset ${m.id}`);
@@ -155,7 +181,12 @@ export async function readBackup(file: Blob): Promise<ParsedBackup> {
     return { id: m.id, kind: m.kind, blob, name: String(m.name ?? ''), bytes: blob.size, createdAt: Number(m.createdAt) || 0 };
   });
   const templates = files.has('templates.json') ? list<CustomTemplate>(read('templates.json'), isTemplate, false) : [];
-  return { manifest, folders, notebooks, pages, assets, templates };
+  const elements = files.has('elements.json') ? list<ElementCollection>(read('elements.json'), isCollection) : [];
+  const tapePatterns = files.has('tapePatterns.json') ? list<TapePatternRec>(read('tapePatterns.json'), isPattern, false) : [];
+  const clips = files.has('clips.json') ? list<Clip>(read('clips.json'), isClip) : [];
+  const study = files.has('study.json') ? list<StudyRecord>(read('study.json'), isStudy) : [];
+  const scroll = files.has('scroll.json') ? list<ScrollRec>(read('scroll.json'), isScrollRec, false) : [];
+  return { manifest, folders, notebooks, pages, assets, templates, elements, tapePatterns, clips, study, scroll };
 }
 
 export interface RestoreSummary { added: number; updated: number; unchanged: number; orphans: number }
@@ -174,12 +205,20 @@ export async function restoreBackup(b: Backend, data: ParsedBackup): Promise<Res
   await b.putMany('pages', pages.writes);
   await b.putMany('notebooks', notebooks.writes);
   await b.putMany('folders', folders.writes);
+  await restoreScroll(b, data.scroll ?? [], new Set(notebooks.writes.map((n) => n.id)));
   if (data.templates.length) {
     const local = (await b.get<CustomTemplate[]>('meta', CUSTOM_TEMPLATES_KEY)) ?? [];
     await b.put('meta', mergeTemplates(local, data.templates), CUSTOM_TEMPLATES_KEY);
   }
+  const elements = mergeRecords(await b.getAll<ElementCollection>('elements'), data.elements ?? []);
+  await b.putMany('elements', elements.writes);
+  if (data.tapePatterns?.length) {
+    const local = (await b.get<TapePatternRec[]>('meta', TAPE_PATTERNS_KEY)) ?? [];
+    await b.put('meta', mergePatterns(local, data.tapePatterns), TAPE_PATTERNS_KEY);
+  }
+  const media = await restoreMedia(b, data.clips ?? [], data.study ?? []);
   const nbIds = new Set([...ln, ...data.notebooks].map((n) => n.id));
-  const all = [folders, notebooks, pages];
+  const all = [folders, notebooks, pages, elements, ...media];
   const sum = (k: 'added' | 'updated' | 'unchanged') => all.reduce((s, r) => s + r[k], 0);
   return {
     added: sum('added') + newAssets.length,

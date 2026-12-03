@@ -1,9 +1,14 @@
 /** Pure transform maths for selections: affine matrices, handle drags, applying to items. */
+import { transformMark } from './textmark';
 import type { Box } from './geometry';
 import { isLinear } from './shapes';
 import { MIN_TEXT_W } from './textlayout';
-import { textLayout } from './text';
+import { textHeight } from './text';
 import type { ImageItem, Item, ShapeItem, TextItem } from './types';
+import { mapFrame } from './frame';
+import { scaleDoc } from './richmodel';
+import { transformNote } from './notes';
+import { transformTable } from './tables';
 
 /** [a, b, c, d, e, f]: X = a·x + c·y + e, Y = b·x + d·y + f. */
 export type Mat = [number, number, number, number, number, number];
@@ -40,11 +45,12 @@ const clampScale = (s: number) => (Math.abs(s) < MIN_SCALE ? (s < 0 ? -MIN_SCALE
 
 /**
  * Matrix for dragging handle `h` of box `b` to (px, py). Corners scale uniformly about the
- * opposite corner; side handles scale one axis about the opposite side.
+ * opposite corner (each axis on its own when `keep` is off); side handles scale one axis about the opposite side.
  */
-export function handleMatrix(b: Box, h: Handle, px: number, py: number): Mat {
+export function handleMatrix(b: Box, h: Handle, px: number, py: number, keep = true): Mat {
   const [ax, ay] = handlePoint(b, ((h + 4) % 8) as Handle);
   const [hx, hy] = handlePoint(b, h);
+  if (h % 2 === 0 && !keep) return scaleAbout(ax, ay, clampScale((px - ax) / ((hx - ax) || 1)), clampScale((py - ay) / ((hy - ay) || 1)));
   if (h % 2 === 0) {
     const vx = hx - ax, vy = hy - ay;
     const len2 = vx * vx + vy * vy || 1;
@@ -84,28 +90,14 @@ function transformShape(sh: ShapeItem, m: Mat): ShapeItem {
   return { ...sh, x: cx - w / 2, y: cy - h / 2, w, h, rotation: Math.atan2(uy, ux), size };
 }
 
-/**
- * Box rotated about its top-left corner under `m`: new corner, rotation and the scale of the
- * local x / y axes. Mirroring is dropped (the box keeps its centre instead).
- */
-function mapFrame(x: number, y: number, w: number, h: number, rot: number, m: Mat) {
-  const c = Math.cos(rot), s = Math.sin(rot);
-  const ux = m[0] * c + m[2] * s, uy = m[1] * c + m[3] * s;
-  const vx = -m[0] * s + m[2] * c, vy = -m[1] * s + m[3] * c;
-  const rotation = Math.atan2(uy, ux);
-  const sx = Math.hypot(ux, uy), sy = Math.hypot(vx, vy);
-  if (m[0] * m[3] - m[1] * m[2] >= 0) { const [nx, ny] = apply(m, x, y); return { x: nx, y: ny, rotation, sx, sy }; }
-  const [cx, cy] = apply(m, x + (w / 2) * c - (h / 2) * s, y + (w / 2) * s + (h / 2) * c);
-  const W = w * sx, H = h * sy, C = Math.cos(rotation), S = Math.sin(rotation);
-  return { x: cx - (W / 2) * C + (H / 2) * S, y: cy - (W / 2) * S - (H / 2) * C, rotation, sx, sy };
-}
-
 /** Uniform scale (corner handles) scales font size and width together; a one-axis scale changes the width only. */
 function transformText(t: TextItem, m: Mat): TextItem {
-  const f = mapFrame(t.x, t.y, t.w, textLayout(t).height, t.rotation, m);
+  const f = mapFrame(t.x, t.y, t.w, textHeight(t), t.rotation, m);
   const uniform = Math.abs(f.sx - f.sy) <= 1e-3 * Math.max(f.sx, f.sy);
   const k = uniform ? f.sx : 1;
-  return { ...t, x: f.x, y: f.y, rotation: f.rotation, w: Math.max(MIN_TEXT_W, t.w * f.sx), fontSize: Math.min(400, Math.max(4, t.fontSize * k)) };
+  const out = { ...t, x: f.x, y: f.y, rotation: f.rotation, w: Math.max(MIN_TEXT_W, t.w * f.sx), fontSize: Math.min(400, Math.max(4, t.fontSize * k)) };
+  if (t.rich && k !== 1) out.rich = scaleDoc(t.rich, k);
+  return out;
 }
 
 function transformImage(im: ImageItem, m: Mat): ImageItem {
@@ -118,6 +110,9 @@ export function transformItem<T extends Item>(it: T, m: Mat): T {
   if (it.type === 'shape') return transformShape(it, m) as T;
   if (it.type === 'text') return transformText(it, m) as T;
   if (it.type === 'image') return transformImage(it, m) as T;
+  if (it.type === 'note') return transformNote(it, m) as T;
+  if (it.type === 'table') return transformTable(it, m) as T;
+  if (it.type === 'textmark') return transformMark(it, m) as T;
   if (it.type === 'tape') {
     const pts = it.pts.slice();
     for (let i = 0; i + 1 < pts.length; i += 2) [pts[i], pts[i + 1]] = apply(m, pts[i], pts[i + 1]);

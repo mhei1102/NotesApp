@@ -7,6 +7,9 @@ interface PageAt { page: Page; index: number }
 interface ItemsEdit { pageId: string; before: Item[]; after: Item[] }
 
 /** Every command names the page(s) it touches. */
+/** Undo steps kept per open notebook (each step holds item references, so memory stays bounded). */
+export const HISTORY_LIMIT = 500;
+
 export type Command =
   | { kind: 'add'; pageId: string; item: Item }
   | { kind: 'erase'; pageId: string; items: Erased[] }
@@ -33,7 +36,15 @@ const content = (pageId: string): Change => ({ pageIds: [pageId], structure: fal
 export class History {
   pages: Page[] = [];
   private undoStack: Command[] = [];
+  /** Oldest steps forgotten to keep memory bounded (see HISTORY_LIMIT). */
+  private dropped = 0;
   private redoStack: Command[] = [];
+
+  /**
+   * Set while recording: marks each item created or edited by a command, once, at commit time
+   * (never per pointer event). Erasing does not stamp.
+   */
+  stamp: ((item: Item) => void) | null = null;
 
   constructor(pages: Page[] = []) { this.pages = pages; }
 
@@ -42,7 +53,7 @@ export class History {
 
   page(id: string): Page | undefined { return this.pages.find((p) => p.id === id); }
 
-  add(pageId: string, item: Item): Change { return this.run({ kind: 'add', pageId, item }); }
+  add(pageId: string, item: Item): Change { this.stamp?.(item); return this.run({ kind: 'add', pageId, item }); }
 
   /** Erase items by id on one page as one undo step. Null if nothing matched. */
   erase(pageId: string, ids: Iterable<string>): Change | null {
@@ -63,6 +74,10 @@ export class History {
     for (const { pageId, items } of entries) {
       const page = this.page(pageId);
       if (page) edits.push({ pageId, before: page.items.slice(), after: items.slice() });
+    }
+    if (this.stamp) {
+      const old = new Set(edits.flatMap((e) => e.before));
+      for (const e of edits) for (const it of e.after) if (!old.has(it)) this.stamp(it);
     }
     return edits.length ? this.run({ kind: 'items', edits }) : null;
   }
@@ -121,6 +136,15 @@ export class History {
     return this.revert(cmd);
   }
 
+  /** Number of undo steps (to tell whether a gesture added one). */
+  get depth(): number { return this.undoStack.length + this.dropped; }
+
+  /** Revert and forget the last step (a dot drawn by a pen long-press that opened a link). */
+  dropLast(): Change | null {
+    const cmd = this.undoStack.pop();
+    return cmd ? this.revert(cmd) : null;
+  }
+
   redo(): Change | null {
     const cmd = this.redoStack.pop();
     if (!cmd) return null;
@@ -131,6 +155,7 @@ export class History {
   private run(cmd: Command): Change {
     const c = this.apply(cmd);
     this.undoStack.push(cmd);
+    if (this.undoStack.length > HISTORY_LIMIT) { this.undoStack.shift(); this.dropped++; }
     this.redoStack = [];
     return c;
   }

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BTN, fitsWithoutScroll, ROW1, row1Width } from './dockLayout';
+import { BTN, fitsWithoutScroll, pinSlots, ROW1, row1Width } from './dockLayout';
 
 describe('dock row 1', () => {
-  it('holds the tape and laser tools', () => {
-    expect(ROW1.tools).toBe(9);
+  it('holds the ten default pins and the "more" button', () => {
+    expect(ROW1.tools).toBe(11);
   });
-  it('fits an iPad in portrait (768 px) with tape + laser, and still with two spare slots', () => {
-    expect(row1Width()).toBe(12 * BTN + 1 * 9 + 10); // home button moved to the tab strip
+  it('fits an iPad in portrait (768 px) with every default pin, and still with two spare slots', () => {
+    expect(row1Width()).toBe(14 * BTN + 1 * 9 + 10); // home button moved to the tab strip
+    expect(pinSlots(768)).toBeGreaterThanOrEqual(10);
+    expect(pinSlots(1024)).toBeGreaterThanOrEqual(10);
+    expect(pinSlots(375)).toBeLessThan(10);
     expect(fitsWithoutScroll(768)).toBe(true);
     expect(fitsWithoutScroll(768, 2)).toBe(true);
   });

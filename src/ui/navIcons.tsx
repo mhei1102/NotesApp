@@ -52,3 +52,16 @@ export const InfoIcon = () => (
 export const CopyToIcon = () => (
   <Icon><rect x="4" y="4" width="10" height="13" rx="1.5" /><path d="M14 13.5h6M17.5 10.5l3 3-3 3" /><path d="M8 17v2.5h9" /></Icon>
 );
+// batch 9b
+export const QuickNoteIcon = () => (
+  <Icon><path d="M6 19.5h7" /><path d="M14.5 5.5l3 3L10 16l-4 1 1-4z" /><path d="M18 14.5v5M15.5 17h5" /></Icon>
+);
+export const SelectIcon = () => (
+  <Icon><circle cx="12" cy="12" r="8" /><path d="M8.5 12.2l2.4 2.4 4.6-5" /></Icon>
+);
+export const SortIcon = () => (
+  <Icon><path d="M5 7h14M7.5 12h9M10 17h4" /></Icon>
+);
+export const ArrowIcon = ({ up }: { up: boolean }) => (
+  <Icon><path d={up ? 'M12 19V5M6.5 10.5L12 5l5.5 5.5' : 'M12 5v14M6.5 13.5L12 19l5.5-5.5'} /></Icon>
+);

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Engine } from '../../ink';
 import type { Page } from '../../model/types';
-import { BackIcon, BookmarkIcon, CheckIcon, CopyIcon, PlusIcon, TrashIcon } from '../icons';
+import { BackIcon, BookmarkIcon, CheckIcon, CopyIcon, DocImportIcon, PlusIcon, ShareIcon, TrashIcon } from '../icons';
 import { S } from '../strings';
 import { usePageThumb } from '../thumbs';
 import { CopyToIcon } from '../navIcons';
 import { useReorder } from './useReorder';
 import type { PageSheets } from './PageSheets';
-import { PaperIcon, SizeIcon, TurnIcon } from '../paperIcons';
+import { ImagePageIcon, PaperIcon, SizeIcon, TurnIcon } from '../paperIcons';
 
 const THUMB_PX = 280;
 
@@ -32,8 +32,9 @@ function Tile({ page, n, current, selected, selecting, dragging, target, refFn, 
   );
 }
 
-export function Overview({ engine, current, onClose, onCopyTo, sheets }: {
+export function Overview({ engine, current, onClose, onCopyTo, sheets, onExport, onInsertPdf }: {
   engine: Engine; current: number; onClose(): void; onCopyTo?(pages: Page[]): void; sheets?: PageSheets;
+  onExport?(indices: number[]): void; onInsertPdf?(after: number): void;
 }) {
   const [, setRev] = useState(0);
   const bump = () => setRev((r) => r + 1);
@@ -80,6 +81,12 @@ export function Overview({ engine, current, onClose, onCopyTo, sheets }: {
           {selecting ? <>
             {sheets && selected.size === 1 && <button type="button" className="btn" aria-label={S.addPages} title={S.addPages}
               onClick={() => sheets.addPage(selIdx()[0], 'after')}><PlusIcon /></button>}
+            {sheets && selected.size === 1 && <button type="button" className="btn" aria-label={S.imagePage} title={S.imagePage}
+              onClick={() => sheets.image(selIdx()[0])}><ImagePageIcon /></button>}
+            {onInsertPdf && selected.size === 1 && <button type="button" className="btn" aria-label={S.insertPdf} title={S.insertPdf}
+              onClick={() => onInsertPdf(selIdx()[0])}><DocImportIcon /></button>}
+            {onExport && <button type="button" className="btn" aria-label={S.export} title={S.export}
+              disabled={selected.size === 0} onClick={() => onExport(selIdx())}><ShareIcon /></button>}
             {(['left', 'right'] as const).map((d) => (
               <button key={d} type="button" className="btn" aria-label={d === 'left' ? S.turnLeft : S.turnRight}
                 disabled={selected.size === 0} onClick={() => { engine.turnPages(selIdx(), d); bump(); }}><TurnIcon dir={d} /></button>

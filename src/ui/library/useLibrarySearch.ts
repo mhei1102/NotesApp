@@ -3,6 +3,7 @@ import type { Folder, Notebook, Page } from '../../model/types';
 import { groupByNotebook, libraryDocs, search, type Hit } from '../../search';
 import { indexPdfs, onPdfText, pdfTextOf } from '../../search/pdfIndex';
 import type { Repo } from '../../store';
+import { isSealed } from '../lockSession';
 
 export interface ContentGroup { nb: Notebook; hits: { hit: Hit; page: number }[] }
 
@@ -40,7 +41,7 @@ export function useLibrarySearch(repo: Repo, query: string, folders: Folder[], n
     void load().then((byId) => {
       if (!alive) return;
       const live = notebooks.filter((n) => n.trashedAt === undefined);
-      const docs = libraryDocs(folders, live, (id) => byId.get(id), pdfTextOf).filter((d) => d.pageId);
+      const docs = libraryDocs(folders, live, (id) => byId.get(id), pdfTextOf, isSealed).filter((d) => d.pageId);
       const byNb = new Map(live.map((n) => [n.id, n]));
       setGroups(groupByNotebook(search(docs, q)).map((g) => {
         const nb = byNb.get(g.nbId)!;

@@ -8,10 +8,10 @@ export type { Saver } from './saver';
 import { readBackup, restoreBackup, writeBackup, type RestoreSummary } from './backup';
 export { backupFileName, BackupError, needsBackup, type RestoreSummary } from './backup';
 
-/** Backup of the whole library, or one notebook (pending edits are flushed first). */
-export async function backupLibrary(store: Store, notebookId?: string): Promise<Blob> {
+/** Backup of the whole library, or some notebooks (pending edits are flushed first). */
+export async function backupLibrary(store: Store, notebookIds?: readonly string[], recordings = true): Promise<Blob> {
   await store.saver.flush();
-  return writeBackup(store.repo.b, { notebookId });
+  return writeBackup(store.repo.b, { notebookIds, recordings });
 }
 
 /** Validates the whole file first (throws BackupError, nothing written), then merges it in. */

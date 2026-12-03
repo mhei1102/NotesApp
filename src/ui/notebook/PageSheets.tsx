@@ -1,15 +1,17 @@
 import { useRef, useState } from 'react';
 import { imageBitmaps, type Engine } from '../../ink';
-import { applyPaperChoice, customOf, fitPage, isBacked, type CustomTemplate } from '../../model/paper';
+import { applyPaperChoice, customOf, fitPage, isBacked, pageSize, type CustomTemplate } from '../../model/paper';
 import { makePage, type Page, type PaperColor } from '../../model/types';
 import type { Store } from '../../store';
 import { Sheet } from '../common/Overlay';
 import { PaperColorSwatches, resolveSize, SizePicker, templateSize, type SizePick } from '../common/Swatches';
 import { pickChoice, TemplatePicker, type PaperPick } from '../common/TemplatePicker';
 import { useCustomTemplates, type CustomTemplates } from '../customTemplates';
+import { byName } from '../importPlan';
 import { isImageFile, prepareImage } from '../imageImport';
 import { NoBgIcon } from '../paperIcons';
 import { S } from '../strings';
+import { CardsIcon } from '../b12Icons';
 
 export type PagePos = 'before' | 'after' | 'end';
 type Open = { kind: 'add'; index: number; pos: PagePos } | { kind: 'paper' | 'size'; indices: number[] };
@@ -49,6 +51,10 @@ function AddPageSheet({ engine, index, pos: initialPos, customs, onClose }: {
         <PaperColorSwatches value={color} onChange={setColor} />
       </div>
       <div className="sheet-actions">
+        <button type="button" className="pill" aria-label={S.flashcard} onClick={() => {
+          engine.addPageAt(pos === 'before' ? index : pos === 'after' ? index + 1 : pages.length, { ...pageSize('tablet', true), paper: { template: 'flashcard', color } });
+          onClose();
+        }}><CardsIcon /><span>{S.flashcard}</span></button>
         <button type="button" className="pill" onClick={onClose}>{S.cancel}</button>
         <button type="button" className="pill primary" onClick={add}>{S.addPage}</button>
       </div>
@@ -112,7 +118,7 @@ export function usePageSheets(engine: () => Engine | null, store: Store, onFail:
     const e = engine();
     if (!e) return;
     const pages: Page[] = [];
-    for (const f of list.filter(isImageFile)) {
+    for (const f of list.filter(isImageFile).sort(byName)) {
       try {
         const p = await prepareImage(f, f.name || 'scan');
         await store.repo.saveAsset(p.asset);

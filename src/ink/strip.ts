@@ -13,11 +13,14 @@ export function createStrip(container: HTMLElement, label: string, onAdd: () => 
   el.addEventListener('click', onAdd);
   container.append(el);
   return {
-    place(r: PageRect, v: View) {
+    /** Position over world rect `r` (null hides it). */
+    place(r: PageRect | null, v: View) {
+      el.hidden = !r;
+      if (!r) return;
       const x = r.x * v.scale + v.tx;
       const y = r.y * v.scale + v.ty;
       el.style.transform = `translate(${x}px, ${y}px)`;
-      el.style.width = `${r.w * v.scale}px`;
+      el.style.width = `${Math.max(32, r.w * v.scale)}px`;
       el.style.height = `${Math.max(32, r.h * v.scale)}px`;
     },
     remove: () => el.remove(),

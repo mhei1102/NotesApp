@@ -24,7 +24,7 @@ export function tapTape(c: Ctx, pi: number, x: number, y: number, tolPx = 4): bo
 
 export function startTape(c: Ctx, pi: number, sx: number, sy: number): Gesture {
   const { s } = c;
-  const { color, pattern, size } = c.pen().tape;
+  const { color, pattern, size, image } = c.pen().tape;
   const r = s.layout.rects[pi];
   const page = s.pages[pi];
   const [x0, y0] = toLocal(s, r, sx, sy);
@@ -32,7 +32,7 @@ export function startTape(c: Ctx, pi: number, sx: number, sy: number): Gesture {
   let moved = false;
   liveStyle(c.liveEl);
   prepareLive(s, r);
-  const item = (): TapeItem => ({ type: 'tape', id: '', pts: tapePath(raw), size, pattern, color, revealed: false });
+  const item = (): TapeItem => ({ type: 'tape', id: '', pts: tapePath(raw), size, pattern, color, revealed: false, ...(image ? { image } : {}) });
   return {
     move(samples) {
       for (let i = 0; i + 2 < samples.length; i += 3) {

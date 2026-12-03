@@ -1,11 +1,12 @@
-/** Eraser gesture: whole items (stroke mode) or only the parts under it (precise mode). */
+/** Eraser gesture: whole items (stroke / object mode) or only the parts under it (precise mode). */
 import { newId } from '../model/types';
-import { liveStyle, toLocal, type Ctx, type Gesture } from './ctx';
+import { liveStyle, toLocal, type Ctx, type EraserFilter, type EraserMode, type Gesture } from './ctx';
 import { unionBox, type Box } from './geometry';
 import { SpatialGrid } from './grid';
 import { itemBox, itemHit } from './items';
 import { prepareLive, type Scene } from './scene';
 import { eraseStroke } from './split';
+import { eraseNoteInk } from './notes';
 import type { Item } from './types';
 
 /** Eraser radii in screen px (constant on screen at any zoom). */
@@ -23,31 +24,48 @@ export function drawEraserCursor(s: Scene, pi: number, x: number, y: number, px:
   ctx.stroke();
 }
 
-/** Which items an eraser with these settings may touch. Images never; precise: pen/highlighter strokes only. */
-export function erasable(it: Item, precise: boolean, highlighterOnly: boolean): boolean {
-  if (highlighterOnly) return it.type === 'stroke' && it.tool === 'highlighter';
-  if (precise) return it.type === 'stroke';
-  return it.type !== 'image';
+/** Highlighter ink, and text marks on PDF text (highlight / underline / strike), which erase like it. */
+const isHighlighter = (it: Item) => (it.type === 'stroke' && it.tool === 'highlighter') || it.type === 'textmark';
+
+/** Does the filter let the eraser touch this item? */
+export function passesFilter(it: Item, filter: EraserFilter): boolean {
+  if (filter === 'highlighter') return isHighlighter(it);
+  if (filter === 'tape') return it.type === 'tape';
+  if (filter === 'shapesHighlighter') return it.type === 'shape' || isHighlighter(it);
+  return true;
+}
+
+/**
+ * Which items an eraser with these settings may touch. Never locked items. precise: strokes (and whole text marks);
+ * stroke: strokes, shapes, tapes, text marks; object: everything, images and text boxes too.
+ */
+export function erasable(it: Item, mode: EraserMode, filter: EraserFilter): boolean {
+  if (it.locked || !passesFilter(it, filter)) return false;
+  if (it.type === 'note' && mode !== 'object') return it.ink.length > 0; // erases the note's ink only
+  if (mode === 'precise') return it.type === 'stroke' || it.type === 'textmark';
+  if (mode === 'stroke') return it.type === 'stroke' || it.type === 'shape' || it.type === 'tape' || it.type === 'textmark';
+  return true;
 }
 
 /** Grid of the erasable items of a page. */
-export function eraserGrid(items: readonly Item[], precise: boolean, highlighterOnly: boolean): SpatialGrid {
+export function eraserGrid(items: readonly Item[], mode: EraserMode, filter: EraserFilter): SpatialGrid {
   const g = new SpatialGrid();
-  for (const it of items) if (erasable(it, precise, highlighterOnly)) g.insert(it.id, itemBox(it));
+  for (const it of items) if (erasable(it, mode, filter)) g.insert(it.id, itemBox(it));
   return g;
 }
 
 export function startEraser(c: Ctx, pi: number, sx: number, sy: number): Gesture {
   const { s } = c;
-  const { px, precise, highlighterOnly } = c.pen().eraser;
+  const { px, mode, filter } = c.pen().eraser;
+  const precise = mode === 'precise';
   const r = s.layout.rects[pi];
   const page = s.pages[pi];
   const before = page.items.slice();
   const byId = new Map(before.map((it) => [it.id, it]));
-  const grid = eraserGrid(before, precise, highlighterOnly);
+  const grid = eraserGrid(before, mode, filter);
   const hidden = new Set<string>();
   const dirty: Box[] = [];
-  let changed = false;
+  let changed = false, notes = false;
   let [x, y] = toLocal(s, r, sx, sy);
   liveStyle(c.liveEl);
   if (!precise) { s.hidePage = pi; s.hideIds = hidden; }
@@ -60,7 +78,14 @@ export function startEraser(c: Ctx, pi: number, sx: number, sy: number): Gesture
     for (const id of grid.query(reach)) {
       const it = byId.get(id)!;
       if (!itemHit(it, ax, ay, bx, by, rad)) continue;
-      if (!precise) { hidden.add(id); grid.remove(id); hits.push(itemBox(it)); continue; }
+      if (it.type === 'note' && mode !== 'object') {
+        const n = eraseNoteInk(it, ax, ay, bx, by, rad, precise);
+        const at = page.items.indexOf(it);
+        if (!n || at < 0) continue;
+        page.items[at] = n; byId.set(id, n); notes = true; hits.push(itemBox(it));
+        continue;
+      }
+      if (!precise || it.type === 'textmark') { hidden.add(id); grid.remove(id); hits.push(itemBox(it)); continue; }
       if (it.type !== 'stroke') continue;
       const pieces = eraseStroke(it, ax, ay, bx, by, rad, newId);
       if (!pieces) continue;
@@ -96,7 +121,8 @@ export function startEraser(c: Ctx, pi: number, sx: number, sy: number): Gesture
       s.hidePage = -1;
       prepareLive(s, null);
       if (!changed) return;
-      const ch = precise ? c.history.commitItems(page.id, before, page.items) : c.history.erase(page.id, hidden);
+      if (notes) page.items.splice(0, page.items.length, ...page.items.filter((it) => !hidden.has(it.id)));
+      const ch = precise || notes ? c.history.commitItems(page.id, before, page.items) : c.history.erase(page.id, hidden);
       if (ch) c.changed(ch, false);
       const all = unionBox(dirty);
       if (all) c.renderRegion(pi, all);

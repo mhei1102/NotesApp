@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { S } from '../strings';
+import { paneBox } from '../split/pane';
 
 function useEscape(onClose: () => void) {
   useEffect(() => {
@@ -30,10 +31,12 @@ export function Popover({ anchor, onClose, children, label }: {
     const el = ref.current;
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight;
-    const vw = window.innerWidth, vh = window.innerHeight;
-    let top = anchor.bottom + 6;
-    if (top + h > vh - 8) top = Math.max(8, anchor.top - h - 6);
-    const left = Math.min(vw - w - 8, Math.max(8, anchor.left + anchor.width / 2 - w / 2));
+    // Inside a split pane, fixed elements are placed relative to the pane.
+    const b = paneBox(el), vw = b.width, vh = b.height;
+    const a = { left: anchor.left - b.left, top: anchor.top - b.top, bottom: anchor.bottom - b.top };
+    let top = a.bottom + 6;
+    if (top + h > vh - 8) top = Math.max(8, a.top - h - 6);
+    const left = Math.min(vw - w - 8, Math.max(8, a.left + anchor.width / 2 - w / 2));
     setPos({ left, top });
   }, [anchor]);
   return (

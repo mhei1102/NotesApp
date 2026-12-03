@@ -1,6 +1,5 @@
 /** Selection state (one page), its on-screen frame and handles, and the edit actions on it. */
-import { newId } from '../model/types';
-import { clipboardItems, copyItems, placeCopies } from './clipboard';
+import { clipboardItems, copyItems, freshCopy } from './clipboard';
 import { SELECT_COLOR, type Ctx } from './ctx';
 import type { Box } from './geometry';
 import { pageAt, type PageRect } from './layout';
@@ -10,7 +9,9 @@ import { fillable } from './shapes';
 import { compose, handlePoint, transformItem, translate, type Handle, type Mat } from './transform';
 import { applyCrop } from './imagemath';
 import type { Crop, Item, TextItem, TextStyle } from './types';
-import { toPage } from './view';
+import { pasteClipboard } from './selpaste';
+import { shapeHandles } from './shapeedit';
+import { isLinear } from './shapegeo';
 
 export interface SelectionInfo {
   /** Frame in CSS px of the surface. */
@@ -28,9 +29,16 @@ export interface SelectionInfo {
   onlyImages: boolean;
   /** The selected text box when exactly one is selected (row 2 shows and edits its style). */
   textItem: TextItem | null;
+  /** The only selected item (box style, note and table rows). */
+  one: Item | null;
+  /** Any locked item selected: only "unlock" is offered. */
+  locked: boolean;
+  /** Corner handles keep the aspect ratio. */
+  keepRatio: boolean;
 }
 
-export type Target = 'move' | 'rotate' | Handle;
+/** `edit`: a shape edit handle (see shapeedit.ts). */
+export type Target = 'move' | 'rotate' | Handle | { edit: string };
 
 const PAD_PX = 8;
 const MIN_FRAME_PX = 56;
@@ -45,6 +53,8 @@ export class Selection {
   dragging = false;
   /** Where a paste was offered (long-press / right-click), in surface px. */
   bubble: { pi: number; x: number; y: number } | null = null;
+  /** Keep-ratio switch for corner handles; null = automatic (on for images only). */
+  keepRatio: boolean | null = null;
   private infoFns = new Set<(i: SelectionInfo | null) => void>();
   private bubbleFns = new Set<(b: { x: number; y: number } | null) => void>();
 
@@ -57,7 +67,15 @@ export class Selection {
     return p ? p.items.filter((it) => this.ids.has(it.id)) : [];
   }
 
+  /** Any selected item locked? */
+  locked(): boolean { return this.items().some((it) => !!it.locked); }
+  /** Keep ratio before the shift key: the switch, or on when only images are selected. */
+  keepRatioBase(): boolean { return this.keepRatio ?? this.items().every((it) => it.type === 'image'); }
+  /** The one selected shape, when exactly one shape is selected. */
+  oneShape() { const it = this.ids.size === 1 ? this.items()[0] : undefined; return it?.type === 'shape' ? it : null; }
+
   set(pageId: string, ids: string[]): void {
+    if (pageId !== this.pageId || ids.length !== this.ids.size || ids.some((id) => !this.ids.has(id))) this.keepRatio = null;
     this.pageId = pageId;
     this.ids = new Set(ids);
     this.hideBubble();
@@ -111,7 +129,8 @@ export class Selection {
       onlyImages: items.every((it) => it.type === 'image'), textItem: texts.length === 1 ? texts[0] : null,
       left, top, right, bottom, count: this.ids.size, dragging: this.dragging,
       fillable: shapes.length > 0, filled: shapes.length > 0 && shapes.every((it) => it.type === 'shape' && it.fill),
-      text: items.some((it) => it.type === 'text'), image: items.length === 1 && items[0].type === 'image' ? items[0].id : null,
+      text: items.some((it) => it.type === 'text' || it.type === 'note' || it.type === 'table'), one: items.length === 1 ? items[0] : null, image: items.length === 1 && items[0].type === 'image' ? items[0].id : null,
+      locked: items.some((it) => !!it.locked), keepRatio: this.keepRatioBase(),
     };
   }
 
@@ -154,15 +173,20 @@ export class Selection {
     ctx.setLineDash([5, 4]);
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
     ctx.setLineDash([]);
+    const knobs = this.knobs(f);
     const cx = (x0 + x1) / 2;
-    ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx, y0 - ROTATE_PX); ctx.stroke();
-    for (const [hx, hy] of this.knobs(f)) knob(ctx, hx, hy);
+    if (knobs.some((k) => k[2] === 'rotate')) { ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx, y0 - ROTATE_PX); ctx.stroke(); }
+    for (const [hx, hy, t] of knobs) knob(ctx, hx, hy, typeof t === 'object');
   }
 
   /** Visible knobs in surface px: [x, y, target]. */
   private knobs(f: Box): [number, number, Target][] {
+    if (this.locked()) return [];
     const [x0, y0] = this.screen(f.x0, f.y0), [x1, y1] = this.screen(f.x1, f.y1);
-    const out: [number, number, Target][] = [[(x0 + x1) / 2, y0 - ROTATE_PX, 'rotate']];
+    const one = this.oneShape();
+    const edits: [number, number, Target][] = one ? shapeHandles(one).map((h) => [...this.screen(h.x, h.y), { edit: h.id }]) : [];
+    if (one && isLinear(one)) return edits; // lines and connectors: endpoints and bend only
+    const out: [number, number, Target][] = [...edits, [(x0 + x1) / 2, y0 - ROTATE_PX, 'rotate']];
     // Images keep their aspect (corners only); text boxes only change width from the sides.
     const items = this.items();
     const image = items.some((it) => it.type === 'image'), text = items.some((it) => it.type === 'text');
@@ -177,7 +201,7 @@ export class Selection {
 
   /** What a pointer-down at surface (x, y) grabs, or null. */
   hit(x: number, y: number): Target | null {
-    const f = this.active ? this.frame() : null;
+    const f = this.active && !this.locked() ? this.frame() : null;
     if (!f) return null;
     for (const [hx, hy, t] of this.knobs(f)) if (Math.hypot(x - hx, y - hy) <= HIT_R) return t;
     const [x0, y0] = this.screen(f.x0, f.y0), [x1, y1] = this.screen(f.x1, f.y1);
@@ -213,7 +237,7 @@ export class Selection {
   }
 
   /** Replace the selection page's items (one undo step), then select `ids`. */
-  private edit(items: Item[], ids: string[] | null): void {
+  edit(items: Item[], ids: string[] | null): void {
     const page = this.c.s.pages[this.pageIndex()];
     if (!page) return;
     const ch = this.c.history.setItems([{ pageId: page.id, items }]);
@@ -221,7 +245,7 @@ export class Selection {
     if (ids) this.set(page.id, ids); else this.clear();
   }
 
-  private pageItems(): Item[] { return this.c.s.pages[this.pageIndex()]?.items ?? []; }
+  pageItems(): Item[] { return this.c.s.pages[this.pageIndex()]?.items ?? []; }
   private has = (it: Item) => this.ids.has(it.id);
 
   copy(): void { if (this.active) copyItems(this.items()); }
@@ -229,7 +253,7 @@ export class Selection {
   remove(): void { if (this.active) this.edit(this.pageItems().filter((it) => !this.has(it)), null); }
   duplicate(): void {
     if (!this.active) return;
-    const copies = this.items().map((it) => ({ ...transformItem(structuredClone(it), translate(16, 16)), id: newId() }));
+    const copies = this.items().map((it) => freshCopy(transformItem(structuredClone(it), translate(16, 16))));
     this.edit([...this.pageItems(), ...copies], copies.map((it) => it.id));
   }
   recolor(color: string): void {
@@ -254,43 +278,16 @@ export class Selection {
   nudge(dx: number, dy: number): void { if (this.active) this.commit(translate(dx, dy)); }
 
   /** Paste the clipboard centred on surface point (x, y) of page `pi` (default: the view centre). */
-  paste(pi: number, x?: number, y?: number): void {
-    const src = clipboardItems();
-    if (!src) return;
-    const ids = [...new Set(src.flatMap((it) => (it.type === 'image' ? [it.assetId] : [])))];
-    const exists = this.c.assetExists;
-    if (!ids.length || !exists) { this.pasteItems(src, pi, x, y); return; }
-    // An image whose asset was purged since copying is skipped (pasting re-adds the reference otherwise).
-    void Promise.all(ids.map((id) => exists(id).catch(() => false))).then((ok) => {
-      const live = new Set(ids.filter((_, k) => ok[k]));
-      const keep = src.filter((it) => it.type !== 'image' || live.has(it.assetId));
-      if (keep.length < src.length) this.c.notice?.('missingImage');
-      if (keep.length) this.pasteItems(keep, pi, x, y);
-    });
-  }
-
-  private pasteItems(src: Item[], pi: number, x?: number, y?: number): void {
-    const { s } = this.c;
-    const page = s.pages[pi];
-    if (!page) return;
-    const r = s.layout.rects[pi];
-    const [wx, wy] = x === undefined || y === undefined ? toPage(s.view, s.width / 2, s.height / 2) : toPage(s.view, x, y);
-    const px = Math.max(0, Math.min(page.w, wx - r.x)), py = Math.max(0, Math.min(page.h, wy - r.y));
-    const copies = placeCopies(src, px, py);
-    const ch = this.c.history.setItems([{ pageId: page.id, items: [...page.items, ...copies] }]);
-    this.hideBubble();
-    if (ch) this.c.changed(ch);
-    this.set(page.id, copies.map((it) => it.id));
-  }
+  paste(pi: number, x?: number, y?: number): void { pasteClipboard(this, this.c, pi, x, y); }
 }
 
-function knob(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+function knob(ctx: CanvasRenderingContext2D, x: number, y: number, edit = false): void {
   ctx.beginPath();
   ctx.arc(x, y, KNOB_R, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(31, 95, 191, 0.12)';
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(x, y, 6, 0, Math.PI * 2);
+  if (edit) ctx.rect(x - 5, y - 5, 10, 10); else ctx.arc(x, y, 6, 0, Math.PI * 2);
   ctx.fillStyle = '#fff';
   ctx.fill();
   ctx.lineWidth = 1.5;

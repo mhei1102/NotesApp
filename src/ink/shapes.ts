@@ -2,74 +2,16 @@
  * Shape geometry shared by the canvas renderer, the eraser and PDF export. Pure maths except
  * `drawShape`. Paths are in page-local units.
  */
+import { dashArray } from './dash';
 import { distSqSegSeg, pointInPolygon, type Box } from './geometry';
 import { inkColor } from './paper';
+import { fillable, shapeOps, shapeParts, type ShapeOp } from './shapegeo';
 import type { ShapeItem } from './types';
 
-export type ShapeOp = ['m', number, number] | ['l', number, number] | ['c', number, number, number, number, number, number];
+export { arrowHead, fillable, isLinear, shapeCentre, shapeOps, shapeParts, type ShapeOp } from './shapegeo';
 
 export const FILL_ALPHA = 0.25;
-const KAPPA = 0.5523;
-export const isLinear = (sh: ShapeItem) => sh.shape === 'line' || sh.shape === 'arrow';
-export const fillable = (sh: ShapeItem) => !isLinear(sh);
-
-/** Centre of the shape (box centre, or segment midpoint). */
-export const shapeCentre = (sh: ShapeItem): [number, number] => [sh.x + sh.w / 2, sh.y + sh.h / 2];
-
-/** Local (centre-relative, unrotated) point -> page point. */
-function toPage(sh: ShapeItem, lx: number, ly: number): [number, number] {
-  const [cx, cy] = shapeCentre(sh);
-  const c = Math.cos(sh.rotation), s = Math.sin(sh.rotation);
-  return [cx + lx * c - ly * s, cy + lx * s + ly * c];
-}
-
-/** Arrow head: two points either side of the tip. */
-export function arrowHead(sh: ShapeItem): [number, number, number, number] {
-  const len = Math.hypot(sh.w, sh.h) || 1;
-  const head = Math.min(Math.max(10, sh.size * 4), len * 0.45);
-  const ux = sh.w / len, uy = sh.h / len;
-  const tx = sh.x + sh.w, ty = sh.y + sh.h;
-  const a = (28 * Math.PI) / 180;
-  const ca = Math.cos(a), sa = Math.sin(a);
-  return [
-    tx - head * (ux * ca - uy * sa), ty - head * (uy * ca + ux * sa),
-    tx - head * (ux * ca + uy * sa), ty - head * (uy * ca - ux * sa),
-  ];
-}
-
-/** Outline as subpaths (closed shapes end where they start). */
-export function shapeOps(sh: ShapeItem): ShapeOp[] {
-  const hw = sh.w / 2, hh = sh.h / 2;
-  const P = (lx: number, ly: number) => toPage(sh, lx, ly);
-  switch (sh.shape) {
-    case 'line':
-      return [['m', sh.x, sh.y], ['l', sh.x + sh.w, sh.y + sh.h]];
-    case 'arrow': {
-      const [ax, ay, bx, by] = arrowHead(sh);
-      const tx = sh.x + sh.w, ty = sh.y + sh.h;
-      return [['m', sh.x, sh.y], ['l', tx, ty], ['m', ax, ay], ['l', tx, ty], ['l', bx, by]];
-    }
-    case 'rect': {
-      const c = [P(-hw, -hh), P(hw, -hh), P(hw, hh), P(-hw, hh)];
-      return [['m', ...c[0]], ['l', ...c[1]], ['l', ...c[2]], ['l', ...c[3]], ['l', ...c[0]]];
-    }
-    case 'triangle': {
-      const c = [P(0, -hh), P(hw, hh), P(-hw, hh)];
-      return [['m', ...c[0]], ['l', ...c[1]], ['l', ...c[2]], ['l', ...c[0]]];
-    }
-    case 'ellipse': {
-      const kx = hw * KAPPA, ky = hh * KAPPA;
-      const ops: ShapeOp[] = [['m', ...P(hw, 0)]];
-      const quarter = (a: number[], b: number[], c: number[]) =>
-        ops.push(['c', ...P(a[0], a[1]), ...P(b[0], b[1]), ...P(c[0], c[1])]);
-      quarter([hw, ky], [kx, hh], [0, hh]);
-      quarter([-kx, hh], [-hw, ky], [-hw, 0]);
-      quarter([-hw, -ky], [-kx, -hh], [0, -hh]);
-      quarter([kx, -hh], [hw, -ky], [hw, 0]);
-      return ops;
-    }
-  }
-}
+export const fillAlphaOf = (sh: ShapeItem) => sh.fillAlpha ?? FILL_ALPHA;
 
 /** Flatten ops into polylines (flat [x, y, ...] each); cubics sampled. */
 export function flatten(ops: ShapeOp[], steps = 12): number[][] {
@@ -126,13 +68,15 @@ function trace(ctx: CanvasRenderingContext2D, ops: ShapeOp[]): void {
   }
 }
 
-/** Fill (25% opacity) under a round-joined outline. */
+/** Fill (25% opacity by default) under a round-joined outline. */
 export function drawShape(ctx: CanvasRenderingContext2D, sh: ShapeItem, dark = false): void {
+  const parts = shapeParts(sh);
+  if (sh.dash || parts.heads.some((h) => h.solid)) { drawStyled(ctx, sh, dark); return; }
   const ops = shapeOps(sh);
   ctx.save();
   trace(ctx, ops);
   if (sh.fill && fillable(sh)) {
-    ctx.globalAlpha = FILL_ALPHA;
+    ctx.globalAlpha = fillAlphaOf(sh);
     ctx.fillStyle = inkColor(sh.fill, dark);
     ctx.fill();
     ctx.globalAlpha = 1;
@@ -142,5 +86,34 @@ export function drawShape(ctx: CanvasRenderingContext2D, sh: ShapeItem, dark = f
   ctx.lineWidth = sh.size;
   ctx.strokeStyle = inkColor(sh.color, dark);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** Dashed border and/or solid arrow heads: body, then heads (always solid lines, filled when solid). */
+function drawStyled(ctx: CanvasRenderingContext2D, sh: ShapeItem, dark: boolean): void {
+  const { body, heads } = shapeParts(sh);
+  const color = inkColor(sh.color, dark);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = sh.size;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  trace(ctx, body);
+  if (sh.fill && fillable(sh)) {
+    ctx.globalAlpha = fillAlphaOf(sh);
+    ctx.fillStyle = inkColor(sh.fill, dark);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+  }
+  if (sh.dash) ctx.setLineDash(dashArray(sh.dash, sh.size));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const h of heads) {
+    trace(ctx, h.ops);
+    if (h.solid) { ctx.closePath(); ctx.fill(); }
+    ctx.stroke();
+  }
   ctx.restore();
 }

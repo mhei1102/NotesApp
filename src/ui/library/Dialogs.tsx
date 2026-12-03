@@ -21,12 +21,12 @@ export function RenameSheet({ value, onClose, onSave }: { value: string; onClose
   );
 }
 
-/** Folder tree picker. `exclude`: a folder being moved (it and its subfolders are not targets). */
-export function FolderPicker({ folders, current, exclude, onClose, onPick }: {
-  folders: Folder[]; current: string | null; exclude?: string; onClose(): void; onPick(id: string | null): void;
+/** Folder tree picker. `exclude`: folders being moved (they and their subfolders are not targets). */
+export function FolderPicker({ folders, current, exclude = [], onClose, onPick }: {
+  folders: Folder[]; current: string | null; exclude?: readonly string[]; onClose(): void; onPick(id: string | null): void;
 }) {
   const live = folders.filter((f) => f.trashedAt === undefined);
-  const banned = exclude ? descendants(live, exclude).add(exclude) : new Set<string>();
+  const banned = new Set<string>(exclude.flatMap((id) => [id, ...descendants(live, id)]));
   const rows: { f: Folder; depth: number }[] = [];
   const walk = (pid: string | null, depth: number) => {
     live.filter((f) => f.parentId === pid && !banned.has(f.id))

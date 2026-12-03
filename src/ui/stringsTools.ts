@@ -1,0 +1,41 @@
+/** Words of the drawing tools, gestures, rich text, notes and tables (batch 10). */
+export const TOOLS = {
+  // Batch 10a: pencil, pen settings, eraser modes, lasso, shapes, dock.
+  pencil: '鉛筆', pencilStyles: { hard: '硬', standard: '標準', soft: '軟' }, inkSettings: '筆設定',
+  pressure: '壓感', sharpness: '筆尖', stabilize: '防手震', lineStyle: '線條', lineStyles: { solid: '實線', dashed: '虛線', dotted: '點線' },
+  straight: '畫直線', hold: '停筆變形狀', reset: '還原預設',
+  eraseObject: '整件擦', eraseFilter: '只擦', eraseFilters: { all: '全部', highlighter: '螢光筆', tape: '膠紙', shapesHighlighter: '形狀同螢光筆' },
+  eraseAuto: '擦完轉返之前工具',
+  lassoFree: '自由圈', lassoRect: '方框', lassoKinds: { ink: '筆跡', highlighter: '螢光筆', shapes: '形狀', text: '文字', images: '圖片', tape: '膠紙' },
+  screenshot: '截圖', screenshotCopied: '截圖已複製', lockItems: '鎖定', unlockItems: '解鎖', arrange: '排列',
+  align: { left: '靠左', center: '置中', right: '靠右', top: '靠頂', middle: '垂直置中', bottom: '靠底' },
+  distributeH: '橫向平均', distributeV: '直向平均', flipH: '左右反轉', flipV: '上下反轉', keepRatio: '保持比例',
+  shapeSettings: '形狀設定', border: '邊線', fillOpacity: '填色透明度', heads: ['起點', '終點'],
+  headKinds: { none: '冇', open: '開口', solid: '實心' }, snapShapes: '對齊其他形狀',
+  moreTools: '更多工具', pinTool: '加到工具列', unpinTool: '移出工具列', moveLeft: '向左移', moveRight: '向右移',
+  // Batch 10b: gestures, ruler, zoom window, preferences, shortcuts.
+  ruler: '間尺', units: { cm: 'cm', in: 'in' }, angle: '角度', unit: '單位',
+  zoomWindow: '放大窗', zoomLeft: '向左', zoomRight: '向右', newLine: '下一行', margin: '左邊界', magnify: '放大倍數',
+  appearance: '外觀', themes: { light: '淺色', dark: '深色', system: '跟系統' },
+  toolbarPos: '工具列', dockPos: { top: '上面', bottom: '下面' }, leftHanded: '左手',
+  fullscreen: '全螢幕', exitFullscreen: '離開全螢幕', showDock: '顯示工具列',
+  gestures: '手勢', scribble: '亂畫擦走', circleLasso: '圈住停筆變套索', fingerTaps: '兩指復原、三指重做',
+  doubleTap: '雙擊縮放', hover: '筆尖預覽',
+  shortcuts: '快捷鍵', zoomIn: '放大', zoomOut: '縮小', fitWidth: '貼合闊度', actualSize: '實際大小',
+  scroll: '捲動', pageUpDown: '上一版／下一版', firstLast: '第一頁／最後一頁',
+  duplicateSel: '複製（選取或頁面）', nextTab: '下一個分頁', prevTab: '上一個分頁', lockToggle: '鎖定／解鎖',
+  tapToShare: '撳一下分享',
+  // Batch 10c: rich text, sticky notes, tables.
+  rich: {
+    underline: '底線', strike: '刪除線', textColor: '字色', highlight: '螢光', none: '冇',
+    lists: { bullet: '圓點', number: '編號', check: '剔選' }, indentMore: '縮排', indentLess: '減縮排',
+    lineHeight: '行距', blocks: { body: '內文', h: '標題', title: '大標題' }, strikeDone: '剔咗劃線',
+    borders: { none: '冇邊', solid: '實線邊', dashed: '虛線邊' }, borderColor: '邊色', borderWidth: '邊粗',
+    radius: '圓角', padding: '內距', shadow: '陰影', fill: '填色', fillOpacity: '透明度',
+    saveDefault: '設為預設', saveStyle: '存樣式', styleN: (n: number) => `樣式 ${n}`,
+    sticky: '便條', noteShapes: { square: '方', wide: '闊', tall: '高' }, collapse: '收起', expandNotes: '便條全部打開',
+    table: '表格', tableSize: (r: number, c: number) => `${r} × ${c}`,
+    rowAbove: '上面加行', rowBelow: '下面加行', delRow: '刪除行', colLeft: '左邊加欄', colRight: '右邊加欄', delCol: '刪除欄',
+    header: '標題列', banded: '間條', cellFill: '格底色', colWidth: '欄闊', rowHeight: '行高', cell: (r: number, c: number) => `第 ${r} 行第 ${c} 欄`,
+  },
+};

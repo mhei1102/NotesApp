@@ -4,9 +4,11 @@ import { visiblePages } from './layout';
 import { drawBacking } from './backing';
 import { imageBitmaps } from './images';
 import { DESK_COLOR, drawPaper, PAPER_FILL } from './paper';
+import { drawBoardBg } from './boardbg';
 import type { PdfBackground } from './pdfbg';
 import { BackgroundCache, drawItems } from './render';
-import type { Page } from './types';
+import type { Item, Page } from './types';
+import type { ItemFx } from './playfx';
 import { viewRect, type View } from './view';
 
 /** The engine's mutable view state, shared with the render functions below. */
@@ -29,6 +31,16 @@ export interface Scene {
   editId: string | null;
   /** Search highlights per page id, page-local units (`cur`: the current hit). */
   marks: Map<string, Mark[]> | null;
+  /** Note playback effect (dim / glow per item), set by the player; null = draw normally. */
+  fx?: ItemFx | null;
+  /** Whiteboard: one endless page, no edge or shadow, tiled background. */
+  board?: boolean;
+  /** Colour around the pages instead of the desk (presentation: black). */
+  desk?: string | null;
+  /** Presentation: draw only this page (no neighbours beside it). */
+  only?: number | null;
+  /** Presentation ink per page id: drawn, never stored (null = pen writes normally). */
+  temp?: Map<string, Item[]> | null;
 }
 
 export interface Mark { x: number; y: number; w: number; h: number; cur?: boolean }
@@ -73,11 +85,13 @@ export function renderBase(s: Scene, dirty: Box | null = null): void {
     base.rect(X0, Y0, X1 - X0, Y1 - Y0);
     base.clip();
   }
-  base.fillStyle = DESK_COLOR;
+  base.fillStyle = s.desk ?? DESK_COLOR;
   base.fillRect(0, 0, base.canvas.width, base.canvas.height);
   const k = dpr * view.scale;
+  if (s.board) { renderBoard(s, vr, k); base.restore(); return; }
   const shown = new Set<string>();
   for (const i of visiblePages(s.layout, vr)) {
+    if (s.only != null && i !== s.only) continue;
     const r = s.layout.rects[i];
     const page = s.pages[i];
     const X = dpr * (r.x * view.scale + view.tx);
@@ -105,13 +119,31 @@ export function renderBase(s: Scene, dirty: Box | null = null): void {
     if (backed) drawBacking(base, page, pdf ? s.pdf.draw(page, k) : imageBitmaps.get(image!.assetId));
     else if (!bitmap) drawPaper(base, page.paper, r.w, r.h, k);
     const local: Box = { x0: vr.x0 - r.x, y0: vr.y0 - r.y, x1: vr.x1 - r.x, y1: vr.y1 - r.y };
-    drawItems(base, page, local, i === s.hidePage && s.hideIds ? s.hideIds : undefined, s.editId);
+    drawItems(base, page, local, i === s.hidePage && s.hideIds ? s.hideIds : undefined, s.editId, s.fx);
     const marks = s.marks?.get(page.id);
     if (marks) drawMarks(base, marks);
+    const tmp = s.temp?.get(page.id);
+    if (tmp) drawItems(base, { ...page, items: tmp }, local);
     base.restore();
   }
   base.restore();
   if (!dirty) s.pdf.frame(shown);
+}
+
+/** Whiteboard: background for the visible region only, then the (spatially indexed) items. */
+function renderBoard(s: Scene, vr: Box, k: number): void {
+  const r = s.layout.rects[0], page = s.pages[0];
+  if (!r || !page) return;
+  const base = s.base;
+  base.save();
+  pageTransform(s, base, r);
+  clipPage(base, r);
+  const local: Box = { x0: vr.x0 - r.x, y0: vr.y0 - r.y, x1: vr.x1 - r.x, y1: vr.y1 - r.y };
+  drawBoardBg(base, page.paper, local, k);
+  drawItems(base, page, local, s.hidePage === 0 && s.hideIds ? s.hideIds : undefined, s.editId, s.fx);
+  const marks = s.marks?.get(page.id);
+  if (marks) drawMarks(base, marks);
+  base.restore();
 }
 
 /** Live canvas: reset, then transform + clip to page rect `r` (null = plain view, no clip). */

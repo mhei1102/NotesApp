@@ -51,3 +51,50 @@ export function taperEnd(widths: number[]): void {
 
 /** Upper bound of the width for a stroke whose highest pressure is `maxP`. */
 export const maxWidth = (style: PenStyle | undefined, size: number, maxP: number) => styleWidth(style, size, maxP, 1);
+
+/* ---- Batch 10a: pen settings and the pencil. Default settings never reach this code. ---- */
+
+/** Pressure sensitivity: k = 1 is the default (identity), 0 = constant width (pressure 0.5), 2 = twice the effect. */
+export function mapPressure(p: number, k: number): number {
+  return Math.min(1, Math.max(0, 0.5 + (p - 0.5) * k));
+}
+
+/** Default tip sharpness per pen style (fountain: no taper; brush: the original 6-sample taper). */
+export const DEFAULT_TAPER: Record<'fountain' | 'brush', number> = { fountain: 0, brush: 0.5 };
+
+/** Taper factor of sample `index` (from either end) for sharpness `t` 0..1; t = 0.5 matches the brush taper. */
+export function taperAt(index: number, t: number): number {
+  const n = Math.round(12 * t);
+  if (index >= n) return 1;
+  const min = Math.max(0.08, 1 - 1.3 * t);
+  return min + ((1 - min) * index) / n;
+}
+
+/** End taper with sharpness `t` (in place). */
+export function taperEndAt(widths: number[], t: number): void {
+  const n = widths.length;
+  for (let k = 0; k < n; k++) { const f = taperAt(k, t); if (f === 1) break; widths[n - 1 - k] *= f; }
+}
+
+export type PencilStyle = 'hard' | 'standard' | 'soft';
+export const PENCIL_STYLES: PencilStyle[] = ['hard', 'standard', 'soft'];
+/** Number of darkness levels of the pencil grain (nested: a darker level covers every lighter one). */
+export const PENCIL_LEVELS = 8;
+
+const PENCIL: Record<PencilStyle, { w0: number; w1: number; d0: number; d1: number }> = {
+  hard: { w0: 0.8, w1: 0.3, d0: 0.22, d1: 0.45 },
+  standard: { w0: 0.85, w1: 0.4, d0: 0.32, d1: 0.5 },
+  soft: { w0: 1.25, w1: 0.6, d0: 0.48, d1: 0.5 },
+};
+export const pencilStyle = (s: string | undefined): PencilStyle => (s === 'hard' || s === 'soft' ? s : 'standard');
+
+/** Pencil width: pressure changes it only a little (darkness does the rest); soft is wider. */
+export const pencilWidth = (style: PencilStyle, size: number, p: number) => size * (PENCIL[style].w0 + PENCIL[style].w1 * p);
+
+/** Grain density 0..1 for a pressure: more pressure, darker; soft is darker. */
+export const pencilDensity = (style: PencilStyle, p: number) => Math.min(0.97, PENCIL[style].d0 + PENCIL[style].d1 * p);
+
+/** Darkness level 0..PENCIL_LEVELS-1 of a sample. */
+export function pencilLevel(style: PencilStyle, p: number): number {
+  return Math.min(PENCIL_LEVELS - 1, Math.max(0, Math.round(pencilDensity(style, p) * (PENCIL_LEVELS - 1))));
+}

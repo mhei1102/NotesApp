@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { applyPaperChoice, COVER_COLORS } from '../../model/paper';
-import type { Paper, PaperColor } from '../../model/types';
+import { applyPaperChoice, COVER_COLORS, pageSize } from '../../model/paper';
+import { CardsIcon } from '../b12Icons';
+import type { NotebookKind, Paper, PaperColor } from '../../model/types';
+import { BOARD_SIZE } from '../../ink';
+import { BoardIcon } from '../b12bIcons';
 import type { Repo } from '../../store';
 import { CoverPicker, type CoverValue } from '../common/Cover';
 import { Sheet } from '../common/Overlay';
@@ -8,11 +11,12 @@ import { PaperColorSwatches, resolveSize, SizePicker, templateSize, type SizePic
 import { pickChoice, TemplatePicker, type PaperPick } from '../common/TemplatePicker';
 import { useCustomTemplates } from '../customTemplates';
 import { DocImportIcon, FolderIcon, NotebookIcon } from '../icons';
-import { usePdfPicker } from '../pdfFlows';
+import { useImagePicker, usePdfPicker } from '../pdfFlows';
+import { ImagePageIcon } from '../paperIcons';
 import { S } from '../strings';
 
 export interface NewNotebookChoice {
-  title: string; w: number; h: number; paper: Paper; cover: CoverValue;
+  title: string; w: number; h: number; paper: Paper; cover: CoverValue; kind?: NotebookKind;
 }
 
 export function NewSheet({ repo, onClose, onNotebook, onFolder, onImport }: {
@@ -20,6 +24,7 @@ export function NewSheet({ repo, onClose, onNotebook, onFolder, onImport }: {
   onImport(files: File[]): void;
 }) {
   const picker = usePdfPicker((files) => { onImport(files); onClose(); });
+  const imgPicker = useImagePicker((files) => { onImport(files); onClose(); });
   const customs = useCustomTemplates(repo);
   const [kind, setKind] = useState<'notebook' | 'folder'>('notebook');
   const [title, setTitle] = useState('');
@@ -55,6 +60,17 @@ export function NewSheet({ repo, onClose, onNotebook, onFolder, onImport }: {
           <button type="button" className="menu-item import-row" onClick={picker.open}>
             <DocImportIcon /><span>{S.importPdf}</span>
           </button>
+          <button type="button" className="menu-item import-row" onClick={imgPicker.open}>
+            <ImagePageIcon /><span>{S.importImages}</span>
+          </button>
+          <button type="button" className="menu-item import-row" onClick={() => {
+            onNotebook({ title: title.trim() || S.studySetName, ...pageSize('tablet', true), paper: { template: 'flashcard', color }, cover });
+            onClose();
+          }}><CardsIcon /><span>{S.newStudySet}</span></button>
+          <button type="button" className="menu-item import-row" onClick={() => {
+            onNotebook({ title: title.trim() || S.whiteboard, w: BOARD_SIZE, h: BOARD_SIZE, paper: { template: 'dots', color: color === 'dark' || color === 'cream' || color === 'grey' ? color : 'white' }, cover, kind: 'board' });
+            onClose();
+          }}><BoardIcon /><span>{S.newWhiteboard}</span></button>
           <div className="new-options">
             <SizePicker value={size} onChange={setSize} />
             <TemplatePicker value={pick} color={color} size={dims} customs={customs}
@@ -64,6 +80,7 @@ export function NewSheet({ repo, onClose, onNotebook, onFolder, onImport }: {
           </div>
         </>}
         {picker.input}
+        {imgPicker.input}
         {customs.node}
         <div className="sheet-actions">
           <button type="button" className="pill" onClick={onClose}>{S.cancel}</button>

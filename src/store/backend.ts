@@ -1,8 +1,13 @@
 /** Minimal key-value backend over IndexedDB, with an in-memory fallback when IDB is unavailable. */
 
-export type StoreName = 'folders' | 'notebooks' | 'pages' | 'assets' | 'meta' | 'pdfText';
-/** `pdfText`: extracted PDF text per asset (record id = asset id), a cache that can be rebuilt. */
-export const STORES: StoreName[] = ['folders', 'notebooks', 'pages', 'assets', 'meta', 'pdfText'];
+export type StoreName = 'folders' | 'notebooks' | 'pages' | 'assets' | 'meta' | 'pdfText' | 'elements' | 'clips' | 'recChunks' | 'study';
+/**
+ * `pdfText`: extracted PDF text per asset (record id = asset id), a cache that can be rebuilt.
+ * `elements` (version 3): user element collections (stamped records, merged like pages).
+ * Version 4: `clips` (audio recordings, stamped), `recChunks` (pieces of a recording in progress),
+ * `study` (spaced-repetition state per notebook, stamped).
+ */
+export const STORES: StoreName[] = ['folders', 'notebooks', 'pages', 'assets', 'meta', 'pdfText', 'elements', 'clips', 'recChunks', 'study'];
 export const DB_NAME = 'notesapp2';
 
 export interface Backend {
@@ -28,7 +33,7 @@ const done = (tx: IDBTransaction) =>
     tx.onabort = () => reject(tx.error);
   });
 
-export const DB_VERSION = 2;
+export const DB_VERSION = 4;
 
 export interface OpenHooks {
   /** Another tab holds an older version open; the open waits until it closes. */

@@ -12,4 +12,6 @@ export function ToolPopover({ anchor, onClose, children }: { anchor: DOMRect; on
   );
 }
 
-export const SHAPE_KINDS: ShapeKind[] = ['line', 'arrow', 'rect', 'ellipse', 'triangle'];
+export const SHAPE_KINDS: ShapeKind[] = [
+  'line', 'arrow', 'elbow', 'curve', 'rect', 'roundRect', 'ellipse', 'triangle', 'rightTriangle', 'diamond', 'pentagon', 'hexagon', 'star',
+];

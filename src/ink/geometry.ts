@@ -1,5 +1,6 @@
+import { isTuned, tunedWidths } from './tuned';
 import type { Stroke } from './types';
-import { maxWidth } from './width';
+import { maxWidth, type PenStyle } from './width';
 
 export interface Box {
   x0: number;
@@ -50,9 +51,11 @@ export function distSqSegSeg(
 /** Largest half-width the stroke can reach (matches pen width formula). */
 export function strokeHalfWidth(s: Stroke): number {
   if (s.tool === 'highlighter') return s.size / 2;
+  if (s.dash) return s.size / 2;
+  if (isTuned(s)) return tunedWidths(s).reduce((m, w) => Math.max(m, w), 0) / 2;
   let maxP = 0;
   for (let i = 2; i < s.pts.length; i += 3) maxP = Math.max(maxP, s.pts[i]);
-  return maxWidth(s.style, s.size, maxP) / 2;
+  return maxWidth(s.style as PenStyle | undefined, s.size, maxP) / 2;
 }
 
 export function strokeBox(s: Stroke): Box {

@@ -2,6 +2,8 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { clipboardItems, imageBitmaps, type Engine, type NewImage } from '../../ink';
 import type { Store } from '../../store';
 import { isImageFile, prepareImage } from '../imageImport';
+import { editorTookPaste } from './richdom';
+import { usePane } from '../split/pane';
 
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName));
 
@@ -10,6 +12,7 @@ const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCont
  * system clipboard) and desktop drag-and-drop onto the page.
  */
 export function useImages(engine: () => Engine | null, store: Store, surface: RefObject<HTMLDivElement | null>, onInserted: () => void, onFail: () => void) {
+  const pane = usePane();
   const input = useRef<HTMLInputElement>(null);
   const cb = useRef({ onInserted, onFail });
   cb.current = { onInserted, onFail };
@@ -47,13 +50,14 @@ export function useImages(engine: () => Engine | null, store: Store, surface: Re
   useEffect(() => {
     let fallback = 0;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'v' || isField(e.target)) return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'v' || isField(e.target) || !pane.active()) return;
       // Browsers that fire no paste event outside text fields: paste the internal clipboard.
       window.clearTimeout(fallback);
       fallback = window.setTimeout(() => { if (clipboardItems()) engine()?.paste(); }, 120);
     };
     const onPaste = (e: ClipboardEvent) => {
-      if (isField(e.target)) return; // typing in a text box: the browser pastes text
+      // A text editor pasted already (it re-renders, so its target may be detached and no longer look like a field).
+      if (editorTookPaste(e) || isField(e.target) || !pane.active()) return;
       window.clearTimeout(fallback);
       const files = [...(e.clipboardData?.files ?? [])].filter(isImageFile);
       e.preventDefault();

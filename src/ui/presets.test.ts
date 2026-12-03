@@ -18,7 +18,7 @@ describe('tool presets', () => {
     expect(currentSize(p, 'pen')).toBe(2.4);
     expect(p.penStyle).toBe('fountain');
     expect(p.alpha).toBe(0.35);
-    expect(p.eraser).toEqual({ size: 1, precise: false, highlighterOnly: false });
+    expect(p.eraser).toEqual({ size: 1, sizes: [6, 12, 24], mode: 'stroke', filter: 'all', auto: false });
   });
 
   it('updates one slot without touching the others', () => {
@@ -42,14 +42,18 @@ describe('tool presets', () => {
     expect(p.presets.pen.color).toBe(0);
     expect(p.alpha).toBe(0.6);
     expect(p.penStyle).toBe('fountain');
-    expect(p.eraser).toEqual({ size: 2, precise: true, highlighterOnly: false });
+    expect(p.eraser).toEqual({ size: 2, sizes: [6, 12, 24], mode: 'precise', filter: 'all', auto: false }); // old `precise` migrated
   });
 
   it('round-trips through meta storage', async () => {
     const repo = new Repo(idbBackend(await openIdb('prefs-test')));
     let p = setColorSlot(DEFAULT_PREFS, 'pen', 4, '#ff8800');
     p = setSizeSlot(p, 'shape', 2, 7.5);
-    p = { ...p, penStyle: 'brush', alpha: 0.5, eraser: { size: 0, precise: true, highlighterOnly: true }, tape: { color: 2, pattern: 'grid', size: 0 } };
+    p = {
+      ...p, penStyle: 'brush', alpha: 0.5, eraser: { size: 0, sizes: [6, 9.5, 24], mode: 'object', filter: 'tape', auto: true },
+      tape: { color: 2, pattern: 'grid', size: 0, sizes: [14, 22, 40] }, pins: ['lasso', 'pen'],
+      ink: { ...p.ink, pen: { ...p.ink.pen, stabilize: 0.4, dash: 'dotted' } }, shapes: { ...p.shapes, heads: ['solid', 'open'], snap: true },
+    };
     await repo.setMeta(PREFS_KEY, p);
     expect(normalizePrefs(await repo.meta(PREFS_KEY))).toEqual(p);
   });

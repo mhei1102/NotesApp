@@ -1,7 +1,10 @@
 import type { Box } from './geometry';
 import { inkColor } from './paper';
+import { drawDashed } from './dash';
+import { drawPencil } from './pencil';
+import { isTuned, tunedWidths } from './tuned';
 import type { Stroke } from './types';
-import { sampleWidth, SMOOTH, styleWidth, taperEnd } from './width';
+import { sampleWidth, SMOOTH, styleWidth, taperEnd, type PenStyle } from './width';
 
 /* Path model for n samples p0..p(n-1), with midpoints m_i = (p_i + p_i+1) / 2:
  *   segment 0      : line p0 -> m0                (width w0)
@@ -29,6 +32,7 @@ export function strokeWidths(s: Stroke): number[] {
   const out: number[] = [];
   const p = s.pts;
   if (s.tool === 'highlighter') { for (let i = 2; i < p.length; i += 3) out.push(s.size); return out; }
+  if (isTuned(s)) return tunedWidths(s); // pencil, or non-default pen settings
   let w: number | undefined;
   if (!s.style || s.style === 'fountain') {
     for (let i = 2; i < p.length; i += 3) { w = nextWidth(w, s.size, p[i]); out.push(w); }
@@ -36,7 +40,7 @@ export function strokeWidths(s: Stroke): number[] {
   }
   for (let i = 2, k = 0; i < p.length; i += 3, k++) {
     const gap = k === 0 ? 0 : Math.hypot(p[i - 2] - p[i - 5], p[i - 1] - p[i - 4]);
-    w = sampleWidth(s.style, s.size, w, p[i], gap, k);
+    w = sampleWidth(s.style as PenStyle, s.size, w, p[i], gap, k);
     out.push(w);
   }
   if (s.style === 'brush') taperEnd(out);
@@ -130,6 +134,8 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, dark = fals
   const p = s.pts;
   const n = p.length / 3;
   if (n === 0) return;
+  if (s.tool === 'pencil') { drawPencil(ctx, s, dark); return; }
+  if (s.dash) { drawDashed(ctx, s, dark); return; }
   ctx.save();
   setInkStyle(ctx, inkColor(s.color, dark));
   if (s.tool === 'highlighter') {

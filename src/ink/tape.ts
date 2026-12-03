@@ -1,4 +1,5 @@
 /** Drawing study tapes (canvas). Geometry lives in tapemath.ts. */
+import { imageBitmaps } from './images';
 import { TAPE_ROUND, tapeBox, tapeOutline } from './tapemath';
 import type { TapeItem } from './types';
 
@@ -14,7 +15,27 @@ function poly(ctx: CanvasRenderingContext2D, o: number[]): void {
   ctx.closePath();
 }
 
+/** Custom pattern: the image tiled along the band (chord direction), its height scaled to the band width. */
+function imagePattern(ctx: CanvasRenderingContext2D, t: TapeItem, img: ImageBitmap): boolean {
+  const pat = ctx.createPattern(img, 'repeat');
+  if (!pat || !img.height) return false;
+  const n = t.pts.length, ang = Math.atan2(t.pts[n - 1] - t.pts[1], t.pts[n - 2] - t.pts[0]);
+  const k = t.size / img.height, c = Math.cos(ang), s = Math.sin(ang);
+  // Pattern space -> band: scale, turn along the chord, centre the image on the centre line.
+  const ox = t.pts[0] + s * (t.size / 2), oy = t.pts[1] - c * (t.size / 2);
+  pat.setTransform(new DOMMatrix([c * k, s * k, -s * k, c * k, ox, oy]));
+  ctx.save();
+  poly(ctx, tapeOutline(t.pts, t.size / 2));
+  ctx.clip();
+  ctx.fillStyle = pat;
+  const b = tapeBox(t);
+  ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  ctx.restore();
+  return true;
+}
+
 function pattern(ctx: CanvasRenderingContext2D, t: TapeItem): void {
+  if (t.image) { const img = imageBitmaps.get(t.image); if (img) imagePattern(ctx, t, img); return; }
   if (t.pattern === 'solid') return;
   const b = tapeBox(t);
   ctx.save();

@@ -1,9 +1,11 @@
 import {
-  clonePage, makePage, newId, pageAssetIds, type Asset, type Folder, type Item, type Notebook, type Page, type Paper,
+  clonePage, makePage, newId, pageAssetIds, type Asset, type Folder, type Item, type Notebook, type NotebookKind, type Page, type Paper,
 } from '../model/types';
 import { CUSTOM_TEMPLATES_KEY, type CustomTemplate } from '../model/paper';
 import type { Backend } from './backend';
 import { addTemplate, removeTemplate, renameTemplate } from './customTemplates';
+import type { ElementCollection } from '../model/elements';
+import { addPattern, elementAssetRefs, removePattern, TAPE_PATTERNS_KEY, type TapePatternRec } from './elements';
 
 export interface NewNotebook {
   title: string;
@@ -13,6 +15,8 @@ export interface NewNotebook {
   paper: Paper;
   coverColor: string;
   coverDesign?: string;
+  /** 'board': one endless whiteboard page. */
+  kind?: NotebookKind;
 }
 
 const live = <T extends { deletedAt?: number }>(xs: T[]) => xs.filter((x) => x.deletedAt === undefined);
@@ -61,6 +65,9 @@ export class Repo {
   async purgeAssets(): Promise<string[]> {
     const used = new Set<string>(this.extraAssetRefs());
     for (const t of await this.customTemplates()) used.add(t.assetId);
+    for (const id of elementAssetRefs(await this.b.getAll<ElementCollection>('elements')).keys()) used.add(id);
+    for (const t of await this.tapePatterns()) used.add(t.assetId);
+    for (const c of await this.b.getAll<{ assetId: string; deletedAt?: number }>('clips')) if (c.deletedAt === undefined) used.add(c.assetId);
     for (const p of await this.b.getAll<Page>('pages')) {
       if (p.deletedAt === undefined) for (const id of pageAssetIds(p)) used.add(id);
     }
@@ -76,6 +83,13 @@ export class Repo {
   addCustomTemplate(t: CustomTemplate) { return this.editTemplates((l) => addTemplate(l, t)); }
   renameCustomTemplate(id: string, name: string) { return this.editTemplates((l) => renameTemplate(l, id, name)); }
   deleteCustomTemplate(id: string) { return this.editTemplates((l) => removeTemplate(l, id)); }
+
+  // ---- element collections (tombstoned like pages) and custom tape patterns ----
+  async elementCollections(): Promise<ElementCollection[]> { return this.b.getAll<ElementCollection>('elements'); }
+  saveCollections(cs: ElementCollection[]): Promise<void> { return cs.length ? this.b.putMany('elements', cs) : Promise.resolve(); }
+  async tapePatterns(): Promise<TapePatternRec[]> { return (await this.meta<TapePatternRec[]>(TAPE_PATTERNS_KEY)) ?? []; }
+  async addTapePattern(p: TapePatternRec) { await this.setMeta(TAPE_PATTERNS_KEY, addPattern(await this.tapePatterns(), p)); }
+  async removeTapePattern(id: string) { await this.setMeta(TAPE_PATTERNS_KEY, removePattern(await this.tapePatterns(), id)); await this.purgeAssets(); }
 
   // ---- create ----
   async createFolder(name: string, parentId: string | null): Promise<Folder> {
@@ -93,6 +107,7 @@ export class Repo {
       id, title: o.title, folderId: o.folderId, cover: o.coverDesign ? { color: o.coverColor, design: o.coverDesign } : { color: o.coverColor }, pageIds: [page.id],
       paper: { ...o.paper }, favorite: false, createdAt: t, updatedAt: t,
     };
+    if (o.kind === 'board') { nb.kind = 'board'; page.board = true; }
     await this.savePages([page]);
     await this.saveNotebook(nb);
     return nb;
@@ -141,10 +156,12 @@ export class Repo {
   }
 
   // ---- edit ----
-  async updateNotebook(id: string, patch: Partial<Pick<Notebook, 'title' | 'folderId' | 'favorite' | 'cover'>>) {
+  async updateNotebook(id: string, patch: Partial<Pick<Notebook, 'title' | 'folderId' | 'favorite' | 'cover' | 'lock'>>) {
     const nb = await this.notebook(id);
     if (!nb) return;
-    await this.saveNotebook({ ...nb, ...patch, updatedAt: this.now() });
+    const next = { ...nb, ...patch, updatedAt: this.now() };
+    if ('lock' in patch && !patch.lock) delete next.lock;
+    await this.saveNotebook(next);
   }
 
   async updateFolder(id: string, patch: Partial<Pick<Folder, 'color' | 'icon'>>): Promise<void> {

@@ -1,23 +1,35 @@
 /** Translates DOM input into engine calls. All coordinates are CSS px relative to the element. */
+import { TapTracker, type Tap } from './taps';
+
 export interface InputSink {
   strokeStart(x: number, y: number, pressure: number): void;
   /** samples: flat [x, y, p, ...]; predicted: flat [x, y, ...]. */
   strokeMove(samples: number[], predicted: number[]): void;
   strokeEnd(): void;
-  pan(dx: number, dy: number): void;
+  /** `wheel`: from a wheel / trackpad scroll (no end event). */
+  pan(dx: number, dy: number, wheel?: boolean): void;
+  /** The last finger of a pan lifted. */
+  panEnd?(): void;
   zoom(x: number, y: number, factor: number): void;
   undo(): void;
   redo(): void;
   /** Should a one-finger touch at (x, y) act like a pen (e.g. it starts inside the selection)? */
   grab(x: number, y: number): boolean;
+  /** Read-only lock: should this one-finger touch drag (a text selection handle) instead of panning? */
+  grabReadOnly?(x: number, y: number): boolean;
   /** A quick one-finger tap at (x, y) that did not pan (moved < 8 px, < 300 ms). True if used. */
   tap?(x: number, y: number): boolean;
   /** Secondary click at (x, y). */
   context(x: number, y: number): void;
   /** Keys outside text fields; true when handled. */
   key(e: KeyboardEvent): boolean;
+  /** Pen hovering (no button) at (x, y); `leave`: it went away. */
+  hover?(x: number, y: number): void;
+  leave?(): void;
+  /** A quick finger tap (1–3 fingers) that nothing else used. */
+  fingerTap?(tap: Tap): void;
   /** Read live on every pointer-down (see InputMode). */
-  mode?: { fingerDraw: boolean; readOnly: boolean };
+  mode?: { fingerDraw: boolean; readOnly: boolean; unfocused?: boolean };
 }
 
 type GestureLike = Event & { scale: number; clientX: number; clientY: number };
@@ -30,7 +42,8 @@ const TAP_MS = 300;
 const FINGER_PX = 4;
 const FINGER_MS = 60;
 
-export function attachInput(el: HTMLElement, sink: InputSink): () => void {
+/** `global`: also listen to keys, Safari gestures, context menu and text selection on the document. */
+export function attachInput(el: HTMLElement, sink: InputSink, global = true): () => void {
   let drawingId: number | null = null;
   let drawingIsPen = false;
   const touches = new Map<number, { x: number; y: number }>();
@@ -39,6 +52,7 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
   let tap: { id: number; x: number; y: number; t: number; ok: boolean } | null = null;
   /** One finger down in finger-drawing mode, not yet known to be a stroke (a second finger makes it a pinch). */
   let pending: { id: number; t: number; samples: number[] } | null = null;
+  const taps = new TapTracker();
 
   const capture = (id: number) => {
     try { el.setPointerCapture(id); } catch { /* pointer already gone; keep going without capture */ }
@@ -60,13 +74,14 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
       else if (!ro && touches.size === 0 && sink.mode?.fingerDraw) {
         pending = { id: e.pointerId, t: performance.now(), samples: [x, y, 0.5] };
       }
-      if (!ro && !pending && touches.size === 0 && sink.grab(x, y)) {
+      if (!pending && touches.size === 0 && (ro ? !!sink.grabReadOnly?.(x, y) : sink.grab(x, y))) {
         drawingId = e.pointerId;
         drawingIsPen = false;
         capture(e.pointerId);
         sink.strokeStart(x, y, 0.5);
         return;
       }
+      taps.press(e.pointerId, x, y, performance.now());
       if (touches.size === 0) tap = { id: e.pointerId, x, y, t: performance.now(), ok: true };
       else if (tap) tap.ok = false;
       touches.set(e.pointerId, { x, y });
@@ -79,6 +94,7 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
     e.preventDefault();
     drawingId = e.pointerId;
     drawingIsPen = e.pointerType === 'pen';
+    taps.veto();
     touches.clear();
     pending = null; // a resting finger/palm (finger drawing) must not take over the pen stroke
     tap = null;
@@ -93,6 +109,7 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
       if (Math.hypot(x - p.samples[0], y - p.samples[1]) < FINGER_PX && performance.now() - p.t < FINGER_MS) return;
       pending = null;
       tap = null;
+      taps.veto();
       touches.delete(p.id);
       drawingId = p.id;
       drawingIsPen = false;
@@ -114,9 +131,11 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
       return;
     }
     const t = touches.get(e.pointerId);
-    if (!t || drawingId !== null) return;
+    if (!t) { if (e.buttons === 0 && e.pointerType === 'pen') sink.hover?.(e.clientX - rect.left, e.clientY - rect.top); return; }
+    if (drawingId !== null) return;
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    taps.move(e.pointerId, x, y);
     if (tap?.id === e.pointerId && Math.hypot(x - tap.x, y - tap.y) >= TAP_PX) tap.ok = false;
     const ids = [...touches.keys()].slice(0, 2);
     if (ids.length === 2 && ids.includes(e.pointerId)) {
@@ -144,15 +163,20 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
     }
     const wasPending = pending?.id === e.pointerId;
     if (wasPending) pending = null;
+    let used = false;
     if (tap?.id === e.pointerId) {
       const t = tap;
       tap = null;
-      const used = t.ok && e.type === 'pointerup' && touches.size === 1 && performance.now() - t.t < TAP_MS && !!sink.tap?.(t.x, t.y);
+      used = t.ok && e.type === 'pointerup' && touches.size === 1 && performance.now() - t.t < TAP_MS && !!sink.tap?.(t.x, t.y);
       if (wasPending && !used && e.type === 'pointerup') { sink.strokeStart(t.x, t.y, 0.5); sink.strokeEnd(); } // a dot
     }
-    touches.delete(e.pointerId);
+    const ft = taps.release(e.pointerId, performance.now(), e.type === 'pointercancel');
+    if (ft && (ft.fingers > 1 || (!used && !wasPending))) sink.fingerTap?.(ft);
+    if (touches.delete(e.pointerId) && touches.size === 0) sink.panEnd?.();
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
   };
+
+  const onLeave = (e: PointerEvent) => { if (e.pointerType === 'pen') sink.leave?.(); };
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -162,7 +186,7 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
     if (e.ctrlKey || e.metaKey) {
       sink.zoom(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * unit * 0.01));
     } else {
-      sink.pan(-e.deltaX * unit, -e.deltaY * unit);
+      sink.pan(-e.deltaX * unit, -e.deltaY * unit, true);
     }
   };
 
@@ -171,7 +195,7 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
   const onGestureChange = (e: Event) => {
     e.preventDefault();
     const g = e as GestureLike;
-    if (touches.size > 0 || drawingId !== null || !g.scale) return;
+    if (touches.size > 0 || drawingId !== null || !g.scale || sink.mode?.unfocused) return;
     rect = el.getBoundingClientRect();
     sink.zoom(g.clientX - rect.left, g.clientY - rect.top, g.scale / gestureScale);
     gestureScale = g.scale;
@@ -182,7 +206,7 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
   const preventSelect = (e: Event) => { if (!isField(e.target)) e.preventDefault(); };
 
   const onKey = (e: KeyboardEvent) => {
-    if (isField(e.target) || sink.mode?.readOnly) return;
+    if (isField(e.target) || sink.mode?.readOnly || sink.mode?.unfocused) return;
     if (sink.key(e)) { e.preventDefault(); return; }
     if (!(e.metaKey || e.ctrlKey)) return;
     const k = e.key.toLowerCase();
@@ -195,21 +219,25 @@ export function attachInput(el: HTMLElement, sink: InputSink): () => void {
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointercancel', onUp);
+  el.addEventListener('pointerleave', onLeave);
   el.addEventListener('wheel', onWheel, opts);
   el.addEventListener('touchstart', prevent, opts);
   el.addEventListener('touchmove', prevent, opts);
-  document.addEventListener('gesturestart', onGestureStart, opts);
-  document.addEventListener('gesturechange', onGestureChange, opts);
-  document.addEventListener('gestureend', prevent, opts);
-  document.addEventListener('contextmenu', prevent);
-  document.addEventListener('selectstart', preventSelect);
-  window.addEventListener('keydown', onKey);
+  if (global) {
+    document.addEventListener('gesturestart', onGestureStart, opts);
+    document.addEventListener('gesturechange', onGestureChange, opts);
+    document.addEventListener('gestureend', prevent, opts);
+    document.addEventListener('contextmenu', prevent);
+    document.addEventListener('selectstart', preventSelect);
+    window.addEventListener('keydown', onKey);
+  }
 
   return () => {
     el.removeEventListener('pointerdown', onDown);
     el.removeEventListener('pointermove', onMove);
     el.removeEventListener('pointerup', onUp);
     el.removeEventListener('pointercancel', onUp);
+    el.removeEventListener('pointerleave', onLeave);
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('touchstart', prevent);
     el.removeEventListener('touchmove', prevent);
