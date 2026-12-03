@@ -1,1 +1,0 @@
-import{n as e,t}from"./index-B20CVEux.js";async function n(n,r){let i=await n.getPage(r+1);try{let n=(await i.getTextContent()).items.filter(e=>typeof e.str==`string`&&e.transform).map(e=>({str:e.str,box:t(e.transform,e.width??0,e.height??0),eol:!!e.hasEOL}));return{...e(n),view:[...i.view],rotate:i.rotate}}finally{i.cleanup()}}export{n as extractPageText};

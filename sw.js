@@ -1,6 +1,6 @@
 /* Offline service worker (generated into dist/sw.js by tools/vite-sw.mjs; never used by `vite dev`). */
-const VERSION = "62054b346392";
-const PRECACHE = ["./","apple-touch-icon.png","assets/browser-B8YdzZB7.js","assets/es-CM5PaXNG.js","assets/export-hEZV4TVS.js","assets/index-B20CVEux.js","assets/index-C4XnQgBI.css","assets/pdf-BtDmaPWW.js","assets/pdf.worker.min-B5Yc7dP4.mjs","assets/pdf.worker.min-KjUCs6t_.js","assets/text-VlE8WOLj.js","favicon-32.png","icon-192.png","icon-512.png","icon-maskable-512.png","manifest.webmanifest","index.html"];
+const VERSION = "9e9da2775911";
+const PRECACHE = ["./","apple-touch-icon.png","assets/BoardExport-BXVZxMCk.js","assets/Cards-uu7p9xoi.js","assets/ClipList-BAgbCJR4.js","assets/CopyPagesSheet-BLUWGexU.js","assets/ElementsPanel-Cwz7e0jD.js","assets/ExportSheet-BN7TsJxo.js","assets/Library-BWOHD36B.js","assets/NavPanel-DVhZz8LG.js","assets/Overview-COwQZXZw.js","assets/PrefsSheet-R9uyneO4.js","assets/Presenter-Sckygpva.js","assets/StudyMode-CxUk8Rnu.js","assets/browser-B8YdzZB7.js","assets/es-bng0VgU7.js","assets/export-C8VPjM6j.js","assets/exportRun-Dbm9Xffo.js","assets/index-BJgq_UYA.css","assets/index-BsSsoNr8.js","assets/pdf-BtDmaPWW.js","assets/pdf.worker.min-B5Yc7dP4.mjs","assets/pdf.worker.min-KjUCs6t_.js","assets/pdfIndex-CcmcX7Nv.js","assets/text-BR2Sg7o7.js","assets/workspace-C6RuJ3JT.css","assets/workspace-DeBQwYWH.js","favicon-32.png","icon-192.png","icon-512.png","icon-maskable-512.png","manifest.webmanifest","index.html"];
 const CACHE = 'notes-' + VERSION;
 const scope = self.registration.scope; // ends with '/'; every URL below is relative to it
 const abs = (u) => new URL(u, scope).href;
